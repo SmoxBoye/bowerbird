@@ -14,7 +14,7 @@ PanelWindow {
     property color colFg: "#a9b1d6"
     property color colMuted: "#444b6a"
     property color colCyan: "#0db9d7"
-    property color colBlue: "#7aa2f7"
+    property color colBlue: "#bcd0fb"
     property color colYellow: "#e0af68"
     property string fontFamily: "JetBrainsMono Nerd Font"
     property int fontSize: 14
@@ -22,6 +22,7 @@ PanelWindow {
     // System data
     property real cpuUsage: 0
     property int memUsage: 0
+    property string mouseBattery: "Offline"
     property real lastCpuIdle: 0
     property real lastCpuTotal: 0
     property real smoothingFactor: 0.3 // Adjust between 0.1 (very smooth) and 0.8 (responsive)
@@ -75,7 +76,27 @@ PanelWindow {
         }
     }
 
-    // Master update timer
+    // Mouse battery process
+    Process {
+        id: batteryProc
+        command: ["sh", "-c", "solaar show 'PRO X Wireless' | grep -i 'Battery' | grep -oP '\\d+%' | head -n1"]
+        stdout: SplitParser {
+            onRead: data => {
+                if (!data) {
+                    mouseBattery = "Offline"
+                    return
+                }
+                var percent = data.trim()
+                if (percent) {
+                    mouseBattery = percent
+                } else {
+                    mouseBattery = "Offline"
+                }
+            }
+        }
+    }
+
+    // Master update timer (CPU & Memory every 2 seconds)
     Timer {
         id: masterUpdateTimer
         interval: 2000
@@ -85,6 +106,15 @@ PanelWindow {
             cpuProc.running = true;
             memProc.running = true;
         }
+    }
+
+    // Battery timer (every 2 minutes)
+    Timer {
+        id: batteryTimer
+        interval: 120000
+        running: true
+        repeat: true
+        onTriggered: batteryProc.running = true
     }
 
     // --- UI LAYOUT ---
@@ -182,6 +212,25 @@ PanelWindow {
                 anchors.centerIn: parent
                 text: "Mem: " + memUsage + "%"
                 color: root.colCyan
+                font { family: root.fontFamily; pixelSize: root.fontSize; bold: true }
+            }
+        }
+
+        // Mouse Battery
+        Rectangle {
+            id: batteryRect
+            color: root.colBg
+            radius: 8
+            Layout.leftMargin: 4
+            Layout.rightMargin: 4
+            implicitHeight: batteryText.contentHeight + 12
+            implicitWidth: batteryText.contentWidth + 24
+
+            Text {
+                id: batteryText
+                anchors.centerIn: parent
+                text: "󰍽 " + mouseBattery
+                color: root.colYellow
                 font { family: root.fontFamily; pixelSize: root.fontSize; bold: true }
             }
         }
