@@ -15,7 +15,7 @@
       self,
       nixpkgs,
       ...
-    # }@inputs:
+    }@inputs:
     let
       forAllSystems =
         fn: nixpkgs.lib.genAttrs nixpkgs.lib.platforms.linux (system: fn nixpkgs.legacyPackages.${system});
