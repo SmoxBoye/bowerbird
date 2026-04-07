@@ -90,11 +90,7 @@ PanelWindow {
                     return;
                 }
                 var percent = data.trim();
-                if (percent) {
-                    mouseBattery = percent;
-                } else {
-                    mouseBattery = "Offline";
-                }
+                mouseBattery = percent ? percent : "Offline";
             }
         }
     }
@@ -139,7 +135,6 @@ PanelWindow {
         onPressed: compactWorkspaces()
     }
 
-    // Exposed to Hyprland to trigger the sliding doors
     GlobalShortcut {
         description: "Toggle Workspace Doors"
         name: "toggle-doors"
@@ -147,8 +142,7 @@ PanelWindow {
         onReleased: root.superHeld = false
     }
 
-    // --- WORKSPACE COMPACTION ---
-
+    // --- FUNCTIONS ---
     function isCompact(idsArray) {
         for (var i = 0; i < idsArray.length; i++) {
             if (idsArray[i] !== i + 1)
@@ -162,7 +156,6 @@ PanelWindow {
         if (compacting || wsModel.length === 0)
             return;
 
-        // FIX: Extract IDs manually since .map() fails on UntypedObjectModel
         var ids = [];
         for (var i = 0; i < wsModel.length; i++) {
             ids.push(wsModel[i].id);
@@ -195,28 +188,20 @@ PanelWindow {
         let iconPaths = [];
         for (var i = 0; i < Hyprland.toplevels.values.length; i++) {
             var toplevel = Hyprland.toplevels.values[i];
-
             if (toplevel && toplevel.workspace && toplevel.workspace.id === id) {
-                // NixOS Tip: Try class first, then appId.
-                // Often NixOS apps have classes like "firefox" but appIds like "firefox-wayland"
                 let appId = toplevel.class || (toplevel.wayland ? toplevel.wayland.appId : "");
-
-                // Log this to your terminal so you can see what NixOS is reporting
-                console.log("Checking App: " + appId);
-
                 let entry = DesktopEntries.byId(appId);
                 if (entry && entry.icon) {
                     let path = Quickshell.iconPath(entry.icon);
-                    if (path) {
+                    if (path)
                         iconPaths.push(path);
-                    }
                 }
             }
         }
         return iconPaths;
     }
-    // --- UI LAYOUT ---
 
+    // --- UI LAYOUT ---
     anchors.top: true
     anchors.left: true
     anchors.right: true
@@ -228,16 +213,36 @@ PanelWindow {
         anchors.margins: 4
         spacing: 12
 
-        // --- SPRING-LOADED SLIDING DOOR ACCORDION ---
+        Rectangle {
+            id: menuButton
+            color: root.colBg
+            radius: 8
+            implicitHeight: 26
+            implicitWidth: 40
+        }
+
+        // --- WORKSPACE PILL ---
         Rectangle {
             id: workspaceContainer
             color: compacting ? root.colCyan : root.colBg
             radius: 8
             implicitHeight: 26
 
-            Layout.minimumWidth: 40
-            Layout.preferredWidth: wsRow.implicitWidth + 24
-            Layout.maximumWidth: 300
+            // Centered on the monitor
+            parent: root
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.verticalCenter: parent.verticalCenter
+
+            // Follows row width + padding
+            width: wsRow.implicitWidth + 24
+            clip: true
+
+            Behavior on width {
+                NumberAnimation {
+                    duration: 250
+                    easing.type: Easing.OutExpo
+                }
+            }
 
             HoverHandler {
                 id: doorTrigger
@@ -245,8 +250,12 @@ PanelWindow {
 
             Row {
                 id: wsRow
-                anchors.centerIn: parent
                 spacing: 6
+                height: parent.height
+
+                // Static alignment within the pill
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.horizontalCenter: parent.horizontalCenter
 
                 property int activeWsId: Hyprland.focusedWorkspace?.id || 0
 
@@ -260,51 +269,36 @@ PanelWindow {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: modelData.monitor.name === root.screen.name
 
-                        // --- THE NEW NEIGHBOR LOGIC ---
                         property bool isActive: modelData.id === wsRow.activeWsId
 
                         property bool isNeighbor: {
-                            // 1. Get all workspaces on THIS monitor only
                             let monitorWorkspaces = [];
                             for (let i = 0; i < Hyprland.workspaces.values.length; i++) {
                                 if (Hyprland.workspaces.values[i].monitor.name === root.screen.name) {
                                     monitorWorkspaces.push(Hyprland.workspaces.values[i].id);
                                 }
                             }
-
-                            // 2. Sort them so we know the visual order (1, 4, 5)
                             monitorWorkspaces.sort((a, b) => a - b);
-
-                            // 3. Find where we are and where the active one is
                             let myIndex = monitorWorkspaces.indexOf(modelData.id);
                             let activeIndex = monitorWorkspaces.indexOf(wsRow.activeWsId);
-
-                            // 4. We are a neighbor if our index is +/- 1 from the active index
                             return Math.abs(myIndex - activeIndex) === 1;
                         }
 
-                        // The door is "Open" if:
-                        // 1. It's the one you're currently on
-                        // 2. OR it's a neighbor AND the mouse is over the bar (or Super is held)
                         property bool isExpanded: isActive || (isNeighbor && (doorTrigger.hovered || root.superHeld))
-
-                        // Icons for this specific needle
                         property var icons: getIconsForWorkspace(modelData.id)
 
-                        // Dynamic Width
                         width: {
                             let contentWidth = (icons.length * 20) + 12;
                             if (isActive)
                                 return Math.max(40, contentWidth);
                             if (isExpanded)
                                 return Math.max(30, contentWidth);
-                            return 4; // Collapsed needles for everything else
+                            return 4;
                         }
 
                         color: isActive ? root.colCyan : (isExpanded ? root.colMuted : root.colFg)
                         opacity: isActive ? 1.0 : (isExpanded ? 0.8 : 0.3)
 
-                        // Smooth animations
                         Behavior on width {
                             NumberAnimation {
                                 duration: 250
@@ -327,7 +321,6 @@ PanelWindow {
                                 }
                             }
 
-                            // Show ID if Active and no windows are open there
                             Text {
                                 visible: wsNeedle.isActive && wsNeedle.icons.length === 0
                                 text: modelData.id
@@ -339,7 +332,6 @@ PanelWindow {
                                 }
                             }
 
-                            // The App Icons
                             Repeater {
                                 model: wsNeedle.icons
                                 Image {
@@ -359,11 +351,9 @@ PanelWindow {
                 anchors.fill: parent
                 hoverEnabled: true
                 acceptedButtons: Qt.LeftButton
-
                 onClicked: mouse => {
-                    if (mouse.button === Qt.LeftButton) {
+                    if (mouse.button === Qt.LeftButton)
                         compactWorkspaces();
-                    }
                 }
             }
         }
@@ -372,129 +362,92 @@ PanelWindow {
             Layout.fillWidth: true
         }
 
-        // CPU
-        Rectangle {
-            id: cpuRect
-            color: root.colBg
-            radius: 8
-            Layout.leftMargin: 4
-            Layout.rightMargin: 4
-            implicitWidth: cpuMetrics.width + 24
-            implicitHeight: cpuMetrics.height + 12
+        RowLayout {
+            spacing: 8
 
-            TextMetrics {
-                id: cpuMetrics
-                text: "CPU: 100%"
-                font {
-                    family: root.fontFamily
-                    pixelSize: root.fontSize
-                    bold: true
+            // CPU
+            Rectangle {
+                id: cpuRect
+                color: root.colBg
+                radius: 8
+                implicitWidth: cpuText.contentWidth + 24
+                implicitHeight: 26
+                Text {
+                    id: cpuText
+                    anchors.centerIn: parent
+                    text: "CPU: " + Math.round(root.cpuUsage) + "%"
+                    color: root.colYellow
+                    font {
+                        family: root.fontFamily
+                        pixelSize: root.fontSize
+                        bold: true
+                    }
                 }
             }
 
-            Text {
-                anchors.centerIn: parent
-                text: "CPU: " + Math.round(root.cpuUsage) + "%"
-                color: root.colYellow
-                font {
-                    family: root.fontFamily
-                    pixelSize: root.fontSize
-                    bold: true
-                }
-            }
-        }
-
-        // Memory
-        Rectangle {
-            id: memRect
-            color: root.colBg
-            radius: 8
-            Layout.leftMargin: 4
-            Layout.rightMargin: 4
-            implicitWidth: memMetrics.width + 24
-            implicitHeight: memMetrics.height + 12
-
-            TextMetrics {
-                id: memMetrics
-                text: "Mem: 100%"
-                font {
-                    family: root.fontFamily
-                    pixelSize: root.fontSize
-                    bold: true
+            // Memory
+            Rectangle {
+                id: memRect
+                color: root.colBg
+                radius: 8
+                implicitWidth: memText.contentWidth + 24
+                implicitHeight: 26
+                Text {
+                    id: memText
+                    anchors.centerIn: parent
+                    text: "Mem: " + memUsage + "%"
+                    color: root.colCyan
+                    font {
+                        family: root.fontFamily
+                        pixelSize: root.fontSize
+                        bold: true
+                    }
                 }
             }
 
-            Text {
-                anchors.centerIn: parent
-                text: "Mem: " + memUsage + "%"
-                color: root.colCyan
-                font {
-                    family: root.fontFamily
-                    pixelSize: root.fontSize
-                    bold: true
-                }
-            }
-        }
-
-        // Mouse Battery
-        Rectangle {
-            id: batteryRect
-            color: root.colBg
-            radius: 8
-            Layout.leftMargin: 4
-            Layout.rightMargin: 4
-            implicitHeight: batteryText.contentHeight + 12
-            implicitWidth: batteryText.contentWidth + 24
-
-            Text {
-                id: batteryText
-                anchors.centerIn: parent
-                text: "󰍽 " + mouseBattery
-                color: root.colYellow
-                font {
-                    family: root.fontFamily
-                    pixelSize: root.fontSize
-                    bold: true
-                }
-            }
-        }
-
-        // Clock
-        Rectangle {
-            id: clockRect
-            color: root.colBg
-            radius: 8
-            Layout.leftMargin: 4
-            Layout.rightMargin: 4
-            implicitWidth: clockMetrics.width + 24
-            implicitHeight: clockMetrics.height + 12
-
-            TextMetrics {
-                id: clockMetrics
-                text: "Mon, Jan 01 - 00:00"
-                font {
-                    family: root.fontFamily
-                    pixelSize: root.fontSize
-                    bold: true
+            // Mouse Battery
+            Rectangle {
+                id: batteryRect
+                color: root.colBg
+                radius: 8
+                implicitWidth: batteryText.contentWidth + 24
+                implicitHeight: 26
+                Text {
+                    id: batteryText
+                    anchors.centerIn: parent
+                    text: "󰍽 " + mouseBattery
+                    color: root.colYellow
+                    font {
+                        family: root.fontFamily
+                        pixelSize: root.fontSize
+                        bold: true
+                    }
                 }
             }
 
-            Text {
-                id: clock
-                anchors.centerIn: parent
-                color: root.colBlue
-                font {
-                    family: root.fontFamily
-                    pixelSize: root.fontSize
-                    bold: true
-                }
-                text: Qt.formatDateTime(new Date(), "ddd, MMM dd - HH:mm")
-
-                Timer {
-                    interval: 1000
-                    running: true
-                    repeat: true
-                    onTriggered: clock.text = Qt.formatDateTime(new Date(), "ddd, MMM dd - HH:mm")
+            // Clock
+            Rectangle {
+                id: clockRect
+                color: root.colBg
+                radius: 8
+                implicitWidth: clockText.contentWidth + 24
+                implicitHeight: 26
+                Text {
+                    id: clockText
+                    anchors.centerIn: parent
+                    color: root.colBlue
+                    font {
+                        family: root.fontFamily
+                        pixelSize: root.fontSize
+                        bold: true
+                    }
+                    text: Qt.formatDateTime(new Date(), "ddd, MMM dd - HH:mm")
+                    Timer {
+                        interval: 1000
+                        running: true
+                        repeat: true
+                        onTriggered: clockText.text = Qt.formatDateTime(new Date(), "ddd, MMM dd - HH:mm")
+                    }
                 }
             }
         }
