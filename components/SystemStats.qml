@@ -1,3 +1,4 @@
+import Quickshell
 import QtQuick
 import QtQuick.Layouts
 
@@ -76,13 +77,11 @@ RowLayout {
                 pixelSize: theme.fontSize
                 bold: true
             }
-            text: Qt.formatDateTime(new Date(), "ddd, MMM dd - HH:mm")
-            Timer {
-                interval: 1000
-                running: true
-                repeat: true
-                onTriggered: clockText.text = Qt.formatDateTime(new Date(), "ddd, MMM dd - HH:mm")
+            SystemClock {
+                id: clock
+                precision: SystemClock.Seconds
             }
+            text: Qt.formatDateTime(clock.date, "ddd dd MMM  hh:mm")
         }
     }
 }
