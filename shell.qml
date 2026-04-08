@@ -32,6 +32,11 @@ PanelWindow {
     // Sliding Door State
     property bool superHeld: false
 
+    // Animation constants
+    property int animSpeed: 100
+    property int animEasing: Easing.Linear
+
+    
     // --- PROCESSES ---
     Process {
         id: cpuProc
@@ -126,6 +131,20 @@ PanelWindow {
         running: false
         repeat: false
         onTriggered: finishCompact()
+    }
+
+    // Forces a UI refresh 500ms after startup to catch icons
+    Timer {
+        id: startupSync
+        interval: 500
+        running: true
+        repeat: false
+        onTriggered: {
+            Hyprland.refreshToplevels();
+            // This dummy toggle forces the Repeater to re-read the icons
+            root.compacting = !root.compacting;
+            root.compacting = !root.compacting;
+        }
     }
 
     // --- SHORTCUTS ---
@@ -237,13 +256,6 @@ PanelWindow {
             width: wsRow.implicitWidth + 24
             clip: true
 
-            Behavior on width {
-                NumberAnimation {
-                    duration: 250
-                    easing.type: Easing.OutExpo
-                }
-            }
-
             HoverHandler {
                 id: doorTrigger
             }
@@ -301,8 +313,8 @@ PanelWindow {
 
                         Behavior on width {
                             NumberAnimation {
-                                duration: 250
-                                easing.type: Easing.OutExpo
+                                duration: root.animSpeed
+                                easing.type: root.animEasing
                             }
                         }
                         Behavior on color {
