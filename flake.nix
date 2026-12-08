@@ -3,47 +3,48 @@
 
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
-
-    quickshell = {
-      url = "git+https://git.outfoxxed.me/outfoxxed/quickshell";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
   };
 
   outputs =
     {
       self,
       nixpkgs,
-      ...
-    }@inputs:
+    }:
     let
+      supportedSystems = [
+        "x86_64-linux"
+        "aarch64-linux"
+      ];
       forAllSystems =
-        fn: nixpkgs.lib.genAttrs nixpkgs.lib.platforms.linux (system: fn nixpkgs.legacyPackages.${system});
+        fn: nixpkgs.lib.genAttrs supportedSystems (system: fn nixpkgs.legacyPackages.${system});
     in
     {
       packages = forAllSystems (pkgs: rec {
-        bowerbird = pkgs.callPackage ./nix {
-          quickshell = inputs.quickshell.packages.${pkgs.stdenv.hostPlatform.system}.default;
-        };
+        bowerbird = pkgs.callPackage ./nix { };
         default = bowerbird;
+      });
+
+      checks = forAllSystems (pkgs: {
+        bowerbird = self.packages.${pkgs.stdenv.hostPlatform.system}.bowerbird;
       });
 
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShellNoCC {
           packages = [
-            inputs.quickshell.packages.${pkgs.stdenv.hostPlatform.system}.default
+            pkgs.quickshell
+            pkgs.headsetcontrol
+            pkgs.qt6.qtdeclarative
+            pkgs.nixfmt
           ];
 
           shellHook = ''
             echo "------------------------------------------------"
-            echo ":rocket: Quickshell Development Environment Active"
-            echo "Source: ${inputs.quickshell.outPath}"
-            echo "User Home is: $HOME"
-            echo "        To exit run \"exit\" or Ctrl-D"
+            echo "Bowerbird Quickshell Development Environment"
+            echo "Run: qsr (qs -p src)"
             echo "------------------------------------------------"
 
             export QS_DEBUG=1
-            alias qsr="quickshell -p ."
+            alias qsr="qs -p src"
           '';
         };
       });
