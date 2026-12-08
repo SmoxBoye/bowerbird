@@ -11,7 +11,7 @@ Pill {
     required property PanelWindow panelWindow
 
     visible: Config.bar.showSystemTray && SystemTray.items.values.length > 0
-    horizontalPadding: 8
+    horizontalPadding: Math.round(8 * root.uiScale)
 
     function resolveTrayIcon(item) {
         if (!item || !item.icon)
@@ -56,12 +56,12 @@ Pill {
     TrayMenuPopup {
         id: trayMenu
         panelWindow: root.panelWindow
+        uiScale: root.uiScale
     }
 
     Row {
         id: trayRow
-        spacing: 4
-        height: Theme.pillHeight
+        spacing: Math.round(4 * root.uiScale)
 
         Repeater {
             model: SystemTray.items
@@ -71,13 +71,13 @@ Pill {
 
                 required property SystemTrayItem modelData
 
-                readonly property int iconSize: Config.bar.trayIconSize
+                readonly property int iconSize: Math.round(Config.bar.trayIconSize * root.uiScale)
                 readonly property string resolvedIcon: root.resolveTrayIcon(modelData)
                 readonly property bool menuActive: trayMenu.visible && trayMenu.trayItem === modelData
 
-                width: iconSize + 6
-                height: iconSize + 6
-                radius: Math.max(4, Theme.radius - 2)
+                width: iconSize + Math.round(6 * root.uiScale)
+                height: iconSize + Math.round(6 * root.uiScale)
+                radius: Math.max(4, Math.round((Theme.radius - 2) * root.uiScale))
                 anchors.verticalCenter: parent.verticalCenter
                 color: (trayHover.hovered || menuActive) ? Theme.surface : "transparent"
 
@@ -104,7 +104,7 @@ Pill {
                     color: Theme.fg
                     font {
                         family: Theme.fontFamily
-                        pixelSize: trayBtn.iconSize - 1
+                        pixelSize: Math.max(10, trayBtn.iconSize - 1)
                     }
                 }
 

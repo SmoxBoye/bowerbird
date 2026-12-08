@@ -9,6 +9,7 @@ PopupWindow {
     id: root
 
     required property PanelWindow panelWindow
+    property real uiScale: 1.0
 
     property Item anchorItem: null
     property var trayItem: null
@@ -17,20 +18,23 @@ PopupWindow {
     readonly property var currentMenu: menuStack.length > 0 ? menuStack[menuStack.length - 1] : null
     readonly property bool isSubmenu: menuStack.length > 1
 
+    readonly property bool isBottomBar: Config.bar.position === "bottom"
+
     visible: currentMenu !== null && anchorItem !== null
     color: "transparent"
 
     anchor {
         window: root.panelWindow
         item: root.anchorItem
-        edges: Edges.Bottom
-        gravity: Edges.Bottom
-        margins.top: 8
+        edges: root.isBottomBar ? Edges.Top : Edges.Bottom
+        gravity: root.isBottomBar ? Edges.Top : Edges.Bottom
+        margins.top: root.isBottomBar ? 0 : Math.round(8 * root.uiScale)
+        margins.bottom: root.isBottomBar ? Math.round(8 * root.uiScale) : 0
         adjustment: PopupAdjustment.Slide | PopupAdjustment.Flip
     }
 
-    implicitWidth: Math.max(320, Math.min(520, menuCard.implicitWidth))
-    implicitHeight: Math.max(48, menuCard.implicitHeight)
+    implicitWidth: Math.max(Math.round(320 * uiScale), Math.min(Math.round(520 * uiScale), menuCard.implicitWidth))
+    implicitHeight: Math.max(Math.round(48 * uiScale), menuCard.implicitHeight)
 
     function openFor(item, anchor) {
         if (!item || !item.hasMenu || !anchor)
@@ -86,10 +90,10 @@ PopupWindow {
     Rectangle {
         id: menuCard
         anchors.fill: parent
-        implicitWidth: menuColumn.implicitWidth + 20
-        implicitHeight: menuColumn.implicitHeight + 20
+        implicitWidth: menuColumn.implicitWidth + Math.round(20 * root.uiScale)
+        implicitHeight: menuColumn.implicitHeight + Math.round(20 * root.uiScale)
         color: Theme.bg
-        radius: Theme.radius + 2
+        radius: Math.round((Theme.radius + 2) * root.uiScale)
         border.width: 1
         border.color: Theme.muted
         focus: root.visible
@@ -100,17 +104,17 @@ PopupWindow {
             id: menuColumn
             anchors {
                 fill: parent
-                margins: 10
+                margins: Math.round(10 * root.uiScale)
             }
-            spacing: 4
+            spacing: Math.round(4 * root.uiScale)
 
             // Header: either "← Back" for submenus or the app title (clickable to activate app)
             Rectangle {
                 id: headerRow
                 Layout.fillWidth: true
-                implicitHeight: 38
-                implicitWidth: headerContent.implicitWidth + 24
-                radius: Theme.radius
+                implicitHeight: Math.round(38 * root.uiScale)
+                implicitWidth: headerContent.implicitWidth + Math.round(24 * root.uiScale)
+                radius: Math.round(Theme.radius * root.uiScale)
                 color: headerHover.hovered && (root.isSubmenu || (root.trayItem && !root.trayItem.onlyMenu))
                     ? Theme.surface
                     : "transparent"
@@ -119,10 +123,10 @@ PopupWindow {
                     id: headerContent
                     anchors {
                         fill: parent
-                        leftMargin: 12
-                        rightMargin: 12
+                        leftMargin: Math.round(12 * root.uiScale)
+                        rightMargin: Math.round(12 * root.uiScale)
                     }
-                    spacing: 10
+                    spacing: Math.round(10 * root.uiScale)
 
                     Text {
                         visible: root.isSubmenu
@@ -130,7 +134,7 @@ PopupWindow {
                         color: Theme.accent
                         font {
                             family: Theme.fontFamily
-                            pixelSize: Theme.fontSize + 2
+                            pixelSize: Math.round((Theme.fontSize + 2) * root.uiScale)
                             bold: true
                         }
                     }
@@ -144,7 +148,7 @@ PopupWindow {
                         elide: Text.ElideRight
                         font {
                             family: Theme.fontFamily
-                            pixelSize: Theme.fontSize + 2
+                            pixelSize: Math.round((Theme.fontSize + 2) * root.uiScale)
                             bold: true
                         }
                     }
@@ -172,8 +176,8 @@ PopupWindow {
 
             Rectangle {
                 Layout.fillWidth: true
-                Layout.topMargin: 3
-                Layout.bottomMargin: 3
+                Layout.topMargin: Math.round(3 * root.uiScale)
+                Layout.bottomMargin: Math.round(3 * root.uiScale)
                 implicitHeight: 1
                 color: Theme.muted
                 opacity: 0.5
@@ -187,16 +191,16 @@ PopupWindow {
                     required property QsMenuEntry modelData
 
                     Layout.fillWidth: true
-                    implicitHeight: modelData.isSeparator ? 13 : 42
-                    implicitWidth: modelData.isSeparator ? 280 : entryContent.implicitWidth + 24
+                    implicitHeight: modelData.isSeparator ? Math.round(13 * root.uiScale) : Math.round(42 * root.uiScale)
+                    implicitWidth: modelData.isSeparator ? Math.round(280 * root.uiScale) : entryContent.implicitWidth + Math.round(24 * root.uiScale)
 
                     Rectangle {
                         visible: entryWrapper.modelData.isSeparator
                         anchors {
                             left: parent.left
                             right: parent.right
-                            leftMargin: 8
-                            rightMargin: 8
+                            leftMargin: Math.round(8 * root.uiScale)
+                            rightMargin: Math.round(8 * root.uiScale)
                             verticalCenter: parent.verticalCenter
                         }
                         height: 1
@@ -207,7 +211,7 @@ PopupWindow {
                     Rectangle {
                         visible: !entryWrapper.modelData.isSeparator
                         anchors.fill: parent
-                        radius: Theme.radius
+                        radius: Math.round(Theme.radius * root.uiScale)
                         color: entryHover.hovered && entryWrapper.modelData.enabled
                             ? Theme.surface
                             : "transparent"
@@ -223,10 +227,10 @@ PopupWindow {
                             id: entryContent
                             anchors {
                                 fill: parent
-                                leftMargin: 12
-                                rightMargin: 12
+                                leftMargin: Math.round(12 * root.uiScale)
+                                rightMargin: Math.round(12 * root.uiScale)
                             }
-                            spacing: 12
+                            spacing: Math.round(12 * root.uiScale)
 
                             readonly property string resolvedIcon: root.resolveEntryIcon(entryWrapper.modelData.icon)
                             readonly property bool hasButton: entryWrapper.modelData.buttonType !== QsMenuButtonType.None
@@ -242,14 +246,14 @@ PopupWindow {
                                 color: entryWrapper.modelData.checkState === Qt.Checked ? Theme.accent : Theme.muted
                                 font {
                                     family: Theme.fontFamily
-                                    pixelSize: Theme.fontSize + 4
+                                    pixelSize: Math.round((Theme.fontSize + 4) * root.uiScale)
                                 }
                             }
 
                             IconImage {
                                 visible: !entryContent.hasButton && entryContent.resolvedIcon !== ""
                                 source: entryContent.resolvedIcon
-                                implicitSize: 20
+                                implicitSize: Math.round(20 * root.uiScale)
                                 asynchronous: true
                                 mipmap: true
                             }
@@ -261,7 +265,7 @@ PopupWindow {
                                 elide: Text.ElideRight
                                 font {
                                     family: Theme.fontFamily
-                                    pixelSize: Theme.fontSize + 2
+                                    pixelSize: Math.round((Theme.fontSize + 2) * root.uiScale)
                                 }
                             }
 
@@ -271,7 +275,7 @@ PopupWindow {
                                 color: Theme.muted
                                 font {
                                     family: Theme.fontFamily
-                                    pixelSize: Theme.fontSize + 4
+                                    pixelSize: Math.round((Theme.fontSize + 4) * root.uiScale)
                                 }
                             }
                         }
@@ -302,15 +306,15 @@ PopupWindow {
             Text {
                 visible: menuOpener.children.values.length === 0
                 Layout.fillWidth: true
-                Layout.leftMargin: 12
-                Layout.rightMargin: 12
-                Layout.topMargin: 6
-                Layout.bottomMargin: 6
+                Layout.leftMargin: Math.round(12 * root.uiScale)
+                Layout.rightMargin: Math.round(12 * root.uiScale)
+                Layout.topMargin: Math.round(6 * root.uiScale)
+                Layout.bottomMargin: Math.round(6 * root.uiScale)
                 text: "No options"
                 color: Theme.muted
                 font {
                     family: Theme.fontFamily
-                    pixelSize: Theme.fontSize + 2
+                    pixelSize: Math.round((Theme.fontSize + 2) * root.uiScale)
                 }
             }
         }

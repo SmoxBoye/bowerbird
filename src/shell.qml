@@ -30,6 +30,12 @@ ShellRoot {
         onPressed: Workspaces.compactMonitor("")
     }
 
+    GlobalShortcut {
+        name: "toggle-launcher"
+        description: "Toggle Bowerbird command launcher"
+        onPressed: ShellState.toggleLauncher()
+    }
+
     IpcHandler {
         target: "bowerbird"
 

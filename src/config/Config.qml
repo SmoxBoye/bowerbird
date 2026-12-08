@@ -22,6 +22,7 @@ Singleton {
     readonly property alias bar: adapter.bar
     readonly property alias stats: adapter.stats
     readonly property alias workspaces: adapter.workspaces
+    readonly property alias launcher: adapter.launcher
     readonly property alias modules: adapter.modules
 
     function reload() {
@@ -57,6 +58,9 @@ Singleton {
             }
 
             property JsonObject bar: JsonObject {
+                property string position: "bottom"
+                property list<string> preferredMonitors: ["HDMI-A-1", "DP-3", "DP-2"]
+                property int primaryWaitMs: 10000
                 property int height: 35
                 property int margin: 4
                 property int pillHeight: 26
@@ -68,6 +72,11 @@ Singleton {
                 property string weekPrefix: "v."
                 property bool showSystemTray: true
                 property int trayIconSize: 16
+                property bool autoScale: true
+                property real referenceDpi: 120
+                property real minScale: 0.8
+                property real maxScale: 2.0
+                property var monitorScales: ({})
                 property string menuIcon: "󱄅"
             }
 
@@ -94,9 +103,19 @@ Singleton {
                 property int iconSize: 16
             }
 
+            property JsonObject launcher: JsonObject {
+                property int width: 620
+                property int maxResults: 8
+                property int confirmDelayMs: 900
+                property list<string> lockCommand: ["hyprlock"]
+                property list<string> suspendCommand: ["systemctl", "suspend"]
+                property list<string> rebootCommand: ["systemctl", "reboot"]
+                property list<string> shutdownCommand: ["systemctl", "poweroff"]
+            }
+
             property JsonObject modules: JsonObject {
                 property bool bar: true
-                property bool launcher: false
+                property bool launcher: true
                 property bool notifications: false
                 property bool osd: false
             }

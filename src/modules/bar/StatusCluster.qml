@@ -8,7 +8,9 @@ import qs.components
 RowLayout {
     id: root
 
-    spacing: Theme.spacing
+    property real uiScale: 1.0
+
+    spacing: Math.round(Theme.spacing * uiScale)
 
     function isoWeekNumber(date) {
         const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
@@ -25,6 +27,7 @@ RowLayout {
 
     Pill {
         id: statsPill
+        uiScale: root.uiScale
 
         readonly property bool showCpu: Config.stats.showCpu
             && Math.round(SystemStats.cpuUsage) >= Config.stats.cpuThreshold
@@ -37,7 +40,7 @@ RowLayout {
         visible: showCpu || showMem || showTemp
 
         Row {
-            spacing: 12
+            spacing: Math.round(12 * root.uiScale)
 
             Text {
                 visible: statsPill.showCpu
@@ -45,7 +48,7 @@ RowLayout {
                 color: Math.round(SystemStats.cpuUsage) >= 85 ? Theme.red : Theme.yellow
                 font {
                     family: Theme.fontFamily
-                    pixelSize: Theme.fontSize
+                    pixelSize: Math.round(Theme.fontSize * root.uiScale)
                     bold: true
                 }
             }
@@ -56,7 +59,7 @@ RowLayout {
                 color: SystemStats.memUsage >= 85 ? Theme.red : Theme.accent
                 font {
                     family: Theme.fontFamily
-                    pixelSize: Theme.fontSize
+                    pixelSize: Math.round(Theme.fontSize * root.uiScale)
                     bold: true
                 }
             }
@@ -69,7 +72,7 @@ RowLayout {
                     : (SystemStats.cpuTemp >= 70 ? Theme.yellow : Theme.blue)
                 font {
                     family: Theme.fontFamily
-                    pixelSize: Theme.fontSize
+                    pixelSize: Math.round(Theme.fontSize * root.uiScale)
                     bold: true
                 }
             }
@@ -77,6 +80,7 @@ RowLayout {
     }
 
     StatChip {
+        uiScale: root.uiScale
         visible: Config.stats.showMouseBattery
         label: "󰍽"
         value: Power.mouseLabel
@@ -86,6 +90,7 @@ RowLayout {
     }
 
     StatChip {
+        uiScale: root.uiScale
         visible: Config.stats.showHeadsetBattery
         label: "󰋋"
         value: Power.headsetLabel
@@ -95,6 +100,7 @@ RowLayout {
     }
 
     StatChip {
+        uiScale: root.uiScale
         value: (Config.bar.showWeekNumber ? (Config.bar.weekPrefix + root.isoWeekNumber(clock.date) + "  ") : "")
             + Qt.formatDateTime(clock.date, Config.bar.clockFormat)
         accentColor: Theme.blue

@@ -1,0 +1,857 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Hyprland
+import Quickshell.Wayland
+import Quickshell.Widgets
+import qs.config
+import qs.services
+import "Calculator.js" as Calc
+
+PanelWindow {
+    id: root
+
+    property ShellScreen activeScreen: pickFocusedScreen()
+    property bool shown: false
+
+    readonly property string monitorName: activeScreen ? activeScreen.name : ""
+    readonly property real uiScale: Theme.scaleForScreen(activeScreen, monitorName)
+
+    property string queryText: ""
+    property int selectedIndex: 0
+    property var pendingAction: null
+    property bool confirmArmed: false
+    property real confirmProgress: 0
+
+    function pickFocusedScreen() {
+        const focusedName = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        const screens = Quickshell.screens;
+        if (focusedName) {
+            for (let i = 0; i < screens.length; i++) {
+                if (screens[i] && screens[i].name === focusedName)
+                    return screens[i];
+            }
+        }
+        return screens.length > 0 ? screens[0] : null;
+    }
+
+    function open() {
+        activeScreen = pickFocusedScreen();
+        searchInput.text = "";
+        queryText = "";
+        selectedIndex = 0;
+        cancelConfirm();
+        shown = true;
+        searchInput.forceActiveFocus();
+        Qt.callLater(() => searchInput.forceActiveFocus());
+    }
+
+    visible: shown
+    screen: activeScreen
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.keyboardFocus: shown ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.namespace: "bowerbird-launcher"
+    exclusionMode: ExclusionMode.Ignore
+
+    Connections {
+        target: ShellState
+        function onLauncherOpenChanged() {
+            if (ShellState.launcherOpen)
+                root.open();
+            else {
+                root.cancelConfirm();
+                root.shown = false;
+            }
+        }
+    }
+
+    anchors {
+        top: true
+        bottom: true
+        left: true
+        right: true
+    }
+    color: "transparent"
+
+    readonly property string activeMode: {
+        if (queryText.startsWith("="))
+            return "calc";
+        if (queryText.startsWith(":"))
+            return "actions";
+        if (queryText.startsWith(">"))
+            return "shell";
+        return "all";
+    }
+
+    readonly property string strippedQuery: {
+        if (activeMode !== "all")
+            return queryText.slice(1).trim();
+        return queryText.trim();
+    }
+
+    readonly property var builtInActions: [
+        {
+            kind: "action",
+            id: "action-lock",
+            title: "Lock",
+            subtitle: "Lock the screen",
+            glyph: "󰌾",
+            accentColor: Theme.blue,
+            destructive: false,
+            keywords: "lock screen hyprlock"
+        },
+        {
+            kind: "action",
+            id: "action-suspend",
+            title: "Suspend",
+            subtitle: "Put system to sleep",
+            glyph: "󰤄",
+            accentColor: Theme.blue,
+            destructive: false,
+            keywords: "suspend sleep hibernate"
+        },
+        {
+            kind: "action",
+            id: "action-compact",
+            title: "Compact Workspaces",
+            subtitle: "Renumber workspaces on focused monitor",
+            glyph: "󱂬",
+            accentColor: Theme.accent,
+            destructive: false,
+            keywords: "compact workspaces tidy renumber bowerbird"
+        },
+        {
+            kind: "action",
+            id: "action-reload",
+            title: "Reload Config",
+            subtitle: "Reload Bowerbird config.json",
+            glyph: "󰑓",
+            accentColor: Theme.accent,
+            destructive: false,
+            keywords: "reload config refresh theme bowerbird"
+        },
+        {
+            kind: "action",
+            id: "action-logout",
+            title: "Logout",
+            subtitle: "Exit Hyprland session",
+            glyph: "󰍃",
+            accentColor: Theme.yellow,
+            destructive: true,
+            keywords: "logout sign out exit hyprland"
+        },
+        {
+            kind: "action",
+            id: "action-reboot",
+            title: "Reboot",
+            subtitle: "Restart the computer",
+            glyph: "󰜉",
+            accentColor: Theme.yellow,
+            destructive: true,
+            keywords: "reboot restart"
+        },
+        {
+            kind: "action",
+            id: "action-shutdown",
+            title: "Shutdown",
+            subtitle: "Power off the computer",
+            glyph: "󰐥",
+            accentColor: Theme.red,
+            destructive: true,
+            keywords: "shutdown poweroff halt turn off"
+        }
+    ]
+
+    function scoreMatch(needle, primary, secondary) {
+        if (!needle)
+            return 1;
+        const q = needle.toLowerCase();
+        const p = (primary || "").toLowerCase();
+        const s = (secondary || "").toLowerCase();
+
+        if (p === q)
+            return 1000;
+        if (p.startsWith(q))
+            return 850 - Math.min(50, p.length * 0.5);
+
+        const words = p.split(/[\s\-_]+/);
+        for (let i = 0; i < words.length; i++) {
+            if (words[i].startsWith(q))
+                return 700 - i * 10;
+        }
+
+        const pIdx = p.indexOf(q);
+        if (pIdx >= 0)
+            return 550 - Math.min(50, pIdx);
+
+        if (s.includes(q))
+            return 380;
+
+        // Fuzzy subsequence match on primary
+        let qi = 0;
+        for (let pi = 0; pi < p.length && qi < q.length; pi++) {
+            if (p[pi] === q[qi])
+                qi++;
+        }
+        if (qi === q.length)
+            return 220 - Math.min(50, p.length);
+
+        return 0;
+    }
+
+    readonly property var results: {
+        if (!shown)
+            return [];
+        const mode = activeMode;
+        const q = strippedQuery;
+        const maxItems = Math.max(1, Config.launcher.maxResults);
+        const list = [];
+
+        // 1. Calculator
+        if (mode === "calc" || (mode === "all" && q.length > 0)) {
+            const calc = Calc.evaluate(q, mode === "calc");
+            if (calc) {
+                list.push({
+                    kind: "calc",
+                    id: "calc-result",
+                    title: "= " + calc.formatted,
+                    subtitle: calc.expression + "  ·  Enter to copy",
+                    icon: "",
+                    glyph: "󰃬",
+                    accentColor: Theme.green,
+                    destructive: false,
+                    copyValue: calc.formatted,
+                    score: 10000
+                });
+            }
+            if (mode === "calc")
+                return list;
+        }
+
+        // 2. Shell runner (> command)
+        if (mode === "shell") {
+            if (q.length > 0) {
+                list.push({
+                    kind: "shell",
+                    id: "shell-exec",
+                    title: q,
+                    subtitle: "Run command detached",
+                    icon: "",
+                    glyph: "󰆍",
+                    accentColor: Theme.accent,
+                    destructive: false,
+                    shellCmd: q,
+                    score: 10000
+                });
+            }
+            return list;
+        }
+
+        // 3. Built-in Actions (: prefix or unified search)
+        if (mode === "actions" || (mode === "all" && q.length > 0)) {
+            for (let i = 0; i < builtInActions.length; i++) {
+                const act = builtInActions[i];
+                const sc = mode === "actions" && q.length === 0
+                    ? (500 - i)
+                    : scoreMatch(q, act.title, act.keywords + " " + act.subtitle);
+                if (sc > 0) {
+                    list.push({
+                        kind: "action",
+                        id: act.id,
+                        title: act.title,
+                        subtitle: act.subtitle,
+                        icon: "",
+                        glyph: act.glyph,
+                        accentColor: act.accentColor,
+                        destructive: act.destructive,
+                        score: sc + 20 // Slight priority on exact/prefix action matches
+                    });
+                }
+            }
+            if (mode === "actions") {
+                list.sort((a, b) => b.score - a.score);
+                return list.slice(0, maxItems);
+            }
+        }
+
+        // 4. Desktop Applications (defer iconPath resolution until after slicing to maxItems)
+        const apps = DesktopEntries.applications.values;
+        for (let j = 0; j < apps.length; j++) {
+            const entry = apps[j];
+            if (!entry || entry.noDisplay || !entry.name)
+                continue;
+            const extra = (entry.genericName || "") + " " + (entry.comment || "") + " "
+                + (entry.keywords ? entry.keywords.join(" ") : "") + " " + (entry.id || "");
+            const sc = q.length === 0 ? 100 : scoreMatch(q, entry.name, extra);
+            if (sc > 0) {
+                list.push({
+                    kind: "app",
+                    id: "app-" + entry.id,
+                    title: entry.name,
+                    subtitle: entry.genericName || entry.comment || "",
+                    icon: "",
+                    glyph: "󰣆",
+                    accentColor: Theme.fg,
+                    destructive: false,
+                    entry: entry,
+                    score: sc
+                });
+            }
+        }
+
+        if (q.length === 0)
+            list.sort((a, b) => a.title.localeCompare(b.title));
+        else
+            list.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
+
+        const top = list.slice(0, maxItems);
+        for (let k = 0; k < top.length; k++) {
+            const item = top[k];
+            if (item.kind === "app" && item.entry && item.entry.icon)
+                item.icon = Quickshell.iconPath(item.entry.icon, true) || "";
+        }
+        return top;
+    }
+
+    onQueryTextChanged: {
+        selectedIndex = 0;
+        cancelConfirm();
+    }
+
+    function close() {
+        cancelConfirm();
+        ShellState.launcherOpen = false;
+    }
+
+    function cancelConfirm() {
+        confirmArmTimer.stop();
+        confirmProgressAnim.stop();
+        pendingAction = null;
+        confirmArmed = false;
+        confirmProgress = 0;
+    }
+
+    function armConfirm(item) {
+        pendingAction = item;
+        confirmArmed = false;
+        confirmProgress = 0;
+        confirmArmTimer.interval = Math.max(300, Config.launcher.confirmDelayMs);
+        confirmArmTimer.restart();
+        confirmProgressAnim.duration = confirmArmTimer.interval;
+        confirmProgressAnim.restart();
+    }
+
+    function toCmd(list) {
+        const out = [];
+        for (let i = 0; i < list.length; i++)
+            out.push(list[i]);
+        return out;
+    }
+
+    function runItem(item) {
+        if (!item)
+            return;
+
+        if (item.kind === "calc") {
+            Quickshell.clipboardText = item.copyValue;
+            close();
+            return;
+        }
+
+        if (item.kind === "shell") {
+            Quickshell.execDetached(["sh", "-c", item.shellCmd]);
+            close();
+            return;
+        }
+
+        if (item.kind === "app" && item.entry) {
+            item.entry.execute();
+            close();
+            return;
+        }
+
+        if (item.kind === "action") {
+            switch (item.id) {
+            case "action-lock":
+                Quickshell.execDetached(toCmd(Config.launcher.lockCommand));
+                break;
+            case "action-suspend":
+                Quickshell.execDetached(toCmd(Config.launcher.suspendCommand));
+                break;
+            case "action-compact":
+                Workspaces.compactMonitor("");
+                break;
+            case "action-reload":
+                Config.reload();
+                break;
+            case "action-logout":
+                Workspaces.exitHyprland();
+                break;
+            case "action-reboot":
+                Quickshell.execDetached(toCmd(Config.launcher.rebootCommand));
+                break;
+            case "action-shutdown":
+                Quickshell.execDetached(toCmd(Config.launcher.shutdownCommand));
+                break;
+            }
+            close();
+        }
+    }
+
+    function activateItem(item) {
+        if (!item)
+            return;
+        if (item.destructive) {
+            if (pendingAction && pendingAction.id === item.id) {
+                if (confirmArmed)
+                    runItem(pendingAction);
+                return;
+            }
+            armConfirm(item);
+            return;
+        }
+        runItem(item);
+    }
+
+    function handleEnter() {
+        if (pendingAction !== null) {
+            // Ignore accidental rapid double-Enter while arming cooldown is active.
+            if (!confirmArmed)
+                return;
+            runItem(pendingAction);
+            return;
+        }
+        if (results.length > 0 && selectedIndex >= 0 && selectedIndex < results.length)
+            activateItem(results[selectedIndex]);
+    }
+
+    function handleEscape() {
+        if (pendingAction !== null) {
+            cancelConfirm();
+            return;
+        }
+        close();
+    }
+
+    function moveSelection(delta) {
+        if (results.length === 0)
+            return;
+        cancelConfirm();
+        selectedIndex = (selectedIndex + delta + results.length) % results.length;
+    }
+
+    Timer {
+        id: confirmArmTimer
+        interval: Math.max(300, Config.launcher.confirmDelayMs)
+        repeat: false
+        onTriggered: root.confirmArmed = true
+    }
+
+    NumberAnimation {
+        id: confirmProgressAnim
+        target: root
+        property: "confirmProgress"
+        from: 0
+        to: 1
+        duration: Math.max(300, Config.launcher.confirmDelayMs)
+        easing.type: Easing.Linear
+    }
+
+    Component.onCompleted: {
+        // Warm up DesktopEntries index in background so the first search is instant.
+        const _ = DesktopEntries.applications.values.length;
+        if (ShellState.launcherOpen)
+            open();
+    }
+
+    // Dim backdrop — clicking outside card dismisses launcher
+    Rectangle {
+        anchors.fill: parent
+        color: "#730f1018"
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: root.close()
+        }
+    }
+
+    // Centered Spotlight-style card
+    Rectangle {
+        id: card
+        anchors.centerIn: parent
+        width: Math.round(Config.launcher.width * root.uiScale)
+        height: cardColumn.implicitHeight + Math.round(24 * root.uiScale)
+        color: Theme.bg
+        radius: Math.round((Theme.radius + 4) * root.uiScale)
+        border.width: 1
+        border.color: root.pendingAction ? root.pendingAction.accentColor : Theme.muted
+
+        Behavior on border.color {
+            ColorAnimation { duration: Theme.animFast }
+        }
+
+        // Absorb clicks inside the card so they don't hit the scrim
+        MouseArea {
+            anchors.fill: parent
+        }
+
+        ColumnLayout {
+            id: cardColumn
+            anchors {
+                left: parent.left
+                right: parent.right
+                top: parent.top
+                margins: Math.round(12 * root.uiScale)
+            }
+            spacing: Math.round(8 * root.uiScale)
+
+            // Search input row
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: Math.round(46 * root.uiScale)
+                radius: Math.round(Theme.radius * root.uiScale)
+                color: Theme.surface
+
+                RowLayout {
+                    anchors {
+                        fill: parent
+                        leftMargin: Math.round(14 * root.uiScale)
+                        rightMargin: Math.round(14 * root.uiScale)
+                    }
+                    spacing: Math.round(10 * root.uiScale)
+
+                    Text {
+                        text: {
+                            if (root.activeMode === "calc")
+                                return "󰃬";
+                            if (root.activeMode === "actions")
+                                return "󰌌";
+                            if (root.activeMode === "shell")
+                                return "󰆍";
+                            return "󰍉";
+                        }
+                        color: {
+                            if (root.activeMode === "calc")
+                                return Theme.green;
+                            if (root.activeMode === "actions")
+                                return Theme.yellow;
+                            if (root.activeMode === "shell")
+                                return Theme.accent;
+                            return Theme.accent;
+                        }
+                        font {
+                            family: Theme.fontFamily
+                            pixelSize: Math.round((Theme.fontSize + 4) * root.uiScale)
+                        }
+                    }
+
+                    TextInput {
+                        id: searchInput
+                        Layout.fillWidth: true
+                        color: Theme.fg
+                        selectionColor: Theme.muted
+                        selectedTextColor: Theme.fg
+                        clip: true
+                        font {
+                            family: Theme.fontFamily
+                            pixelSize: Math.round((Theme.fontSize + 2) * root.uiScale)
+                        }
+
+                        onTextChanged: root.queryText = text
+
+                        Keys.onEscapePressed: root.handleEscape()
+                        Keys.onReturnPressed: root.handleEnter()
+                        Keys.onEnterPressed: root.handleEnter()
+                        Keys.onDownPressed: root.moveSelection(1)
+                        Keys.onUpPressed: root.moveSelection(-1)
+                        Keys.onTabPressed: root.moveSelection(1)
+                        Keys.onBacktabPressed: root.moveSelection(-1)
+                        Keys.onPressed: event => {
+                            if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_J) {
+                                root.moveSelection(1);
+                                event.accepted = true;
+                            } else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_K) {
+                                root.moveSelection(-1);
+                                event.accepted = true;
+                            }
+                        }
+
+                        Text {
+                            visible: searchInput.text.length === 0
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Search apps, math, or commands..."
+                            color: Theme.muted
+                            font: searchInput.font
+                        }
+                    }
+
+                    Rectangle {
+                        visible: root.activeMode !== "all"
+                        implicitHeight: Math.round(22 * root.uiScale)
+                        implicitWidth: modeBadge.implicitWidth + Math.round(14 * root.uiScale)
+                        radius: Math.round(4 * root.uiScale)
+                        color: Theme.bg
+
+                        Text {
+                            id: modeBadge
+                            anchors.centerIn: parent
+                            text: root.activeMode === "calc" ? "CALC" : (root.activeMode === "actions" ? "CMD" : "RUN")
+                            color: root.activeMode === "calc" ? Theme.green : (root.activeMode === "actions" ? Theme.yellow : Theme.accent)
+                            font {
+                                family: Theme.fontFamily
+                                pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
+                                bold: true
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Results list
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: Math.round(3 * root.uiScale)
+
+                Repeater {
+                    model: root.results
+
+                    Rectangle {
+                        id: resultRow
+                        required property var modelData
+                        required property int index
+
+                        readonly property bool isSelected: index === root.selectedIndex
+
+                        Layout.fillWidth: true
+                        implicitHeight: Math.round(46 * root.uiScale)
+                        radius: Math.round(Theme.radius * root.uiScale)
+                        color: isSelected
+                            ? Theme.surface
+                            : (rowHover.hovered ? Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.55) : "transparent")
+
+                        Behavior on color {
+                            ColorAnimation { duration: Theme.animFast }
+                        }
+
+                        RowLayout {
+                            anchors {
+                                fill: parent
+                                leftMargin: Math.round(12 * root.uiScale)
+                                rightMargin: Math.round(12 * root.uiScale)
+                            }
+                            spacing: Math.round(12 * root.uiScale)
+
+                            Item {
+                                implicitWidth: Math.round(24 * root.uiScale)
+                                implicitHeight: Math.round(24 * root.uiScale)
+
+                                IconImage {
+                                    id: appIcon
+                                    anchors.centerIn: parent
+                                    visible: resultRow.modelData.icon !== "" && status !== Image.Error
+                                    source: resultRow.modelData.icon
+                                    implicitSize: Math.round(22 * root.uiScale)
+                                    asynchronous: true
+                                    mipmap: true
+                                }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    visible: !appIcon.visible
+                                    text: resultRow.modelData.glyph
+                                    color: resultRow.modelData.accentColor
+                                    font {
+                                        family: Theme.fontFamily
+                                        pixelSize: Math.round((Theme.fontSize + 4) * root.uiScale)
+                                    }
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 1
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: resultRow.modelData.title
+                                    color: resultRow.modelData.kind === "calc"
+                                        ? Theme.green
+                                        : (resultRow.modelData.destructive ? resultRow.modelData.accentColor : Theme.fg)
+                                    elide: Text.ElideRight
+                                    font {
+                                        family: Theme.fontFamily
+                                        pixelSize: Math.round((Theme.fontSize + 1) * root.uiScale)
+                                        bold: resultRow.isSelected || resultRow.modelData.kind === "calc"
+                                    }
+                                }
+
+                                Text {
+                                    visible: resultRow.modelData.subtitle !== ""
+                                    Layout.fillWidth: true
+                                    text: resultRow.modelData.subtitle
+                                    color: Theme.muted
+                                    elide: Text.ElideRight
+                                    font {
+                                        family: Theme.fontFamily
+                                        pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
+                                    }
+                                }
+                            }
+
+                            Text {
+                                visible: resultRow.isSelected
+                                text: resultRow.modelData.kind === "calc"
+                                    ? "󰆏"
+                                    : (resultRow.modelData.destructive ? "󰀪" : "󰌑")
+                                color: resultRow.modelData.destructive ? resultRow.modelData.accentColor : Theme.muted
+                                font {
+                                    family: Theme.fontFamily
+                                    pixelSize: Math.round((Theme.fontSize + 1) * root.uiScale)
+                                }
+                            }
+                        }
+
+                        HoverHandler {
+                            id: rowHover
+                            cursorShape: Qt.PointingHandCursor
+                        }
+
+                        TapHandler {
+                            acceptedButtons: Qt.LeftButton
+                            onTapped: {
+                                root.selectedIndex = resultRow.index;
+                                root.activateItem(resultRow.modelData);
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    visible: root.results.length === 0
+                    Layout.fillWidth: true
+                    Layout.topMargin: Math.round(12 * root.uiScale)
+                    Layout.bottomMargin: Math.round(12 * root.uiScale)
+                    horizontalAlignment: Text.AlignHCenter
+                    text: root.activeMode === "calc"
+                        ? "Type an expression, e.g. 2+2*5 or sqrt(144)"
+                        : (root.activeMode === "shell" ? "Type a shell command to run" : "No matches")
+                    color: Theme.muted
+                    font {
+                        family: Theme.fontFamily
+                        pixelSize: Math.round(Theme.fontSize * root.uiScale)
+                    }
+                }
+            }
+
+            // Armed destructive confirmation bar (blocks accidental double-Enter during cooldown)
+            Rectangle {
+                visible: root.pendingAction !== null
+                Layout.fillWidth: true
+                implicitHeight: Math.round(44 * root.uiScale)
+                radius: Math.round(Theme.radius * root.uiScale)
+                color: Theme.surface
+                clip: true
+
+                RowLayout {
+                    anchors {
+                        fill: parent
+                        leftMargin: Math.round(12 * root.uiScale)
+                        rightMargin: Math.round(12 * root.uiScale)
+                    }
+                    spacing: Math.round(10 * root.uiScale)
+
+                    Text {
+                        text: root.pendingAction ? root.pendingAction.glyph : ""
+                        color: root.pendingAction ? root.pendingAction.accentColor : Theme.red
+                        font {
+                            family: Theme.fontFamily
+                            pixelSize: Math.round((Theme.fontSize + 3) * root.uiScale)
+                        }
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: root.pendingAction ? ("Confirm " + root.pendingAction.title + "?") : ""
+                        color: Theme.fg
+                        font {
+                            family: Theme.fontFamily
+                            pixelSize: Math.round(Theme.fontSize * root.uiScale)
+                            bold: true
+                        }
+                    }
+
+                    Rectangle {
+                        implicitHeight: Math.round(26 * root.uiScale)
+                        implicitWidth: confirmBtnText.implicitWidth + Math.round(18 * root.uiScale)
+                        radius: Math.round(6 * root.uiScale)
+                        color: root.confirmArmed
+                            ? (root.pendingAction ? root.pendingAction.accentColor : Theme.red)
+                            : Theme.bg
+
+                        Text {
+                            id: confirmBtnText
+                            anchors.centerIn: parent
+                            text: root.confirmArmed ? "Enter to confirm" : "Hold on..."
+                            color: root.confirmArmed ? Theme.bg : Theme.muted
+                            font {
+                                family: Theme.fontFamily
+                                pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
+                                bold: true
+                            }
+                        }
+
+                        HoverHandler {
+                            cursorShape: root.confirmArmed ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        }
+
+                        TapHandler {
+                            enabled: root.confirmArmed
+                            acceptedButtons: Qt.LeftButton
+                            onTapped: root.runItem(root.pendingAction)
+                        }
+                    }
+                }
+
+                // Cooldown progress bar along bottom edge
+                Rectangle {
+                    anchors {
+                        left: parent.left
+                        bottom: parent.bottom
+                    }
+                    height: Math.max(2, Math.round(3 * root.uiScale))
+                    width: parent.width * root.confirmProgress
+                    color: root.pendingAction ? root.pendingAction.accentColor : Theme.red
+                }
+            }
+
+            // Footer hints (hidden while confirmation banner is active)
+            RowLayout {
+                visible: root.pendingAction === null
+                Layout.fillWidth: true
+                Layout.topMargin: Math.round(2 * root.uiScale)
+                Layout.leftMargin: Math.round(4 * root.uiScale)
+                Layout.rightMargin: Math.round(4 * root.uiScale)
+
+                Text {
+                    text: "= math  ·  : actions  ·  > shell"
+                    color: Theme.muted
+                    font {
+                        family: Theme.fontFamily
+                        pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
+                    }
+                }
+
+                Item { Layout.fillWidth: true }
+
+                Text {
+                    text: "↑↓ navigate  ·  ↵ run  ·  esc close"
+                    color: Theme.muted
+                    font {
+                        family: Theme.fontFamily
+                        pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
+                    }
+                }
+            }
+        }
+    }
+}

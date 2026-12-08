@@ -9,20 +9,24 @@ PanelWindow {
 
     readonly property HyprlandMonitor monitor: Hyprland.monitorFor(root.screen)
     readonly property string monitorName: monitor ? monitor.name : (root.screen ? root.screen.name : "")
+    readonly property real uiScale: Theme.scaleForScreen(root.screen, root.monitorName)
+
+    readonly property bool isBottom: Config.bar.position === "bottom"
 
     anchors {
-        top: true
+        top: !isBottom
+        bottom: isBottom
         left: true
         right: true
     }
 
-    implicitHeight: Theme.barHeight
+    implicitHeight: Math.round(Theme.barHeight * uiScale)
     color: "transparent"
 
     Item {
         anchors {
             fill: parent
-            margins: Theme.barMargin
+            margins: Math.round(Theme.barMargin * root.uiScale)
         }
 
         RowLayout {
@@ -30,15 +34,16 @@ PanelWindow {
                 left: parent.left
                 verticalCenter: parent.verticalCenter
             }
-            spacing: Theme.spacing
+            spacing: Math.round(Theme.spacing * root.uiScale)
 
-            MenuButton {}
+            MenuButton {
+                uiScale: root.uiScale
+            }
         }
 
         WorkspacePill {
             anchors.centerIn: parent
-            monitor: root.monitor
-            screenName: root.monitorName
+            uiScale: root.uiScale
         }
 
         RowLayout {
@@ -46,13 +51,16 @@ PanelWindow {
                 right: parent.right
                 verticalCenter: parent.verticalCenter
             }
-            spacing: Theme.spacing
+            spacing: Math.round(Theme.spacing * root.uiScale)
 
             SystemTrayPill {
                 panelWindow: root
+                uiScale: root.uiScale
             }
 
-            StatusCluster {}
+            StatusCluster {
+                uiScale: root.uiScale
+            }
         }
     }
 }

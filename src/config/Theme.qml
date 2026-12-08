@@ -34,4 +34,25 @@ Singleton {
     readonly property int animFast: Config.theme.animSpeed
     readonly property int animNormal: Math.round(Config.theme.animSpeed * 1.4)
     readonly property int animEasing: Easing.OutCubic
+
+    function scaleForScreen(screen, monitorName) {
+        const overrides = Config.bar.monitorScales;
+        if (overrides && monitorName && typeof overrides[monitorName] === "number" && overrides[monitorName] > 0)
+            return overrides[monitorName];
+
+        if (!Config.bar.autoScale || !screen)
+            return 1.0;
+
+        const dpr = screen.devicePixelRatio > 0 ? screen.devicePixelRatio : 1.0;
+        let effectiveDpi = Config.bar.referenceDpi;
+        if (screen.physicalPixelDensity > 0)
+            effectiveDpi = (screen.physicalPixelDensity * 25.4) / dpr;
+        else if (screen.logicalPixelDensity > 0)
+            effectiveDpi = screen.logicalPixelDensity * 25.4;
+
+        const refDpi = Config.bar.referenceDpi > 0 ? Config.bar.referenceDpi : 120;
+        const raw = effectiveDpi / refDpi;
+        const clamped = Math.max(Config.bar.minScale, Math.min(Config.bar.maxScale, raw));
+        return Math.round(clamped * 20) / 20;
+    }
 }

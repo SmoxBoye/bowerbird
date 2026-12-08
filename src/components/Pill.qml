@@ -6,6 +6,7 @@ Rectangle {
 
     default property alias content: contentContainer.data
 
+    property real uiScale: 1.0
     property color backgroundColor: Theme.bg
     property color hoverColor: Theme.surface
     property color highlightColor: Theme.accent
@@ -14,7 +15,7 @@ Rectangle {
     property bool clickable: interactive
     property bool rightClickable: false
     property bool scrollable: false
-    property int horizontalPadding: Theme.pillPadding
+    property int horizontalPadding: Math.round(Theme.pillPadding * uiScale)
     property real minWidth: 0
     readonly property bool hovered: hoverHandler.hovered
 
@@ -22,10 +23,10 @@ Rectangle {
     signal rightClicked()
     signal wheeled(int deltaY)
 
-    radius: Theme.radius
-    implicitHeight: Theme.pillHeight
+    radius: Math.round(Theme.radius * uiScale)
+    implicitHeight: Math.round(Theme.pillHeight * uiScale)
     implicitWidth: Math.max(
-        minWidth,
+        Math.round(minWidth * uiScale),
         (contentContainer.children.length === 1
             ? Math.max(contentContainer.children[0].implicitWidth, contentContainer.children[0].width)
             : contentContainer.childrenRect.width) + horizontalPadding * 2

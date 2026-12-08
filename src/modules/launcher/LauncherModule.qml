@@ -1,11 +1,9 @@
 import Quickshell
-import qs.services
 
-// Scaffold for a future app launcher overlay (PanelWindow + DesktopEntries.applications).
 Scope {
+    // Incubate asynchronously in background frames after startup so first open is instant.
     LazyLoader {
-        active: ShellState.launcherOpen
-        // Replace with your launcher PanelWindow component when implementing.
-        Scope {}
+        activeAsync: true
+        LauncherOverlay {}
     }
 }

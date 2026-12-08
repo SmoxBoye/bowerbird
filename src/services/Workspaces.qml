@@ -33,6 +33,25 @@ Singleton {
             ws.activate();
     }
 
+    function exitHyprland() {
+        if (useLua)
+            Hyprland.dispatch("hl.dsp.exit()");
+        else
+            Hyprland.dispatch("exit");
+    }
+
+    function sortedMonitors() {
+        const list = [];
+        const all = Hyprland.monitors.values;
+        for (let i = 0; i < all.length; i++) {
+            const mon = all[i];
+            if (mon && mon.name)
+                list.push(mon);
+        }
+        list.sort((a, b) => (a.x - b.x) || (a.y - b.y));
+        return list;
+    }
+
     function workspacesForMonitor(monitorName) {
         if (!monitorName)
             return [];

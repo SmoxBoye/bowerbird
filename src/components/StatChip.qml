@@ -14,7 +14,7 @@ Pill {
         color: root.accentColor
         font {
             family: Theme.fontFamily
-            pixelSize: Theme.fontSize
+            pixelSize: Math.round(Theme.fontSize * root.uiScale)
             bold: true
         }
     }
