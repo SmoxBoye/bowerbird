@@ -132,6 +132,28 @@ PanelWindow {
         },
         {
             kind: "action",
+            id: "action-bedtime-toggle",
+            title: Bedtime.dismissedTonight ? "Re-enable Bedtime" : "Dismiss Bedtime Tonight",
+            subtitle: Bedtime.dismissedTonight
+                ? "Turn bedtime reminders back on tonight"
+                : "Silence bedtime reminders until tomorrow night",
+            glyph: Bedtime.dismissedTonight ? "󰒲" : "󰒳",
+            accentColor: Theme.yellow,
+            destructive: false,
+            keywords: "bedtime sleep dismiss skip off night reminder disable enable"
+        },
+        {
+            kind: "action",
+            id: "action-bedtime-snooze",
+            title: "Snooze Bedtime (" + Config.bedtime.snoozeMinutes + "m)",
+            subtitle: "Pause bedtime reminders briefly",
+            glyph: "󰔟",
+            accentColor: Theme.yellow,
+            destructive: false,
+            keywords: "bedtime snooze sleep later pause reminder"
+        },
+        {
+            kind: "action",
             id: "action-logout",
             title: "Logout",
             subtitle: "Exit Hyprland session",
@@ -383,6 +405,15 @@ PanelWindow {
                 break;
             case "action-reload":
                 Config.reload();
+                break;
+            case "action-bedtime-toggle":
+                if (Bedtime.dismissedTonight)
+                    Bedtime.reenableTonight();
+                else
+                    Bedtime.dismissTonight();
+                break;
+            case "action-bedtime-snooze":
+                Bedtime.snooze();
                 break;
             case "action-logout":
                 Workspaces.exitHyprland();

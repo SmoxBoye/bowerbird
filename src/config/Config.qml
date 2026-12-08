@@ -23,6 +23,7 @@ Singleton {
     readonly property alias stats: adapter.stats
     readonly property alias workspaces: adapter.workspaces
     readonly property alias launcher: adapter.launcher
+    readonly property alias bedtime: adapter.bedtime
     readonly property alias modules: adapter.modules
 
     function reload() {
@@ -109,13 +110,29 @@ Singleton {
                 property int confirmDelayMs: 900
                 property list<string> lockCommand: ["hyprlock"]
                 property list<string> suspendCommand: ["systemctl", "suspend"]
-                property list<string> rebootCommand: ["systemctl", "reboot"]
-                property list<string> shutdownCommand: ["systemctl", "poweroff"]
+                property list<string> rebootCommand: ["hyprshutdown", "-t", "Restarting...", "--post-cmd", "systemctl reboot"]
+                property list<string> shutdownCommand: ["hyprshutdown", "-t", "Shutting down...", "--post-cmd", "systemctl poweroff"]
+            }
+
+            property JsonObject bedtime: JsonObject {
+                property bool enabled: true
+                property list<int> days: [0, 1, 2, 3, 4] // Sun-Thu (0=Sun .. 6=Sat)
+                property int startHour: 22
+                property int startMinute: 0
+                property int lowHealthHour: 23
+                property int lowHealthMinute: 0
+                property int endHour: 4
+                property int nudgeIntervalMinutes: 15
+                property int nudgeDurationMs: 7500
+                property int vignetteIntervalMinutes: 3
+                property int vignetteDurationMs: 6000
+                property int snoozeMinutes: 15
             }
 
             property JsonObject modules: JsonObject {
                 property bool bar: true
                 property bool launcher: true
+                property bool bedtime: true
                 property bool notifications: false
                 property bool osd: false
             }

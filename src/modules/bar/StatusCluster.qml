@@ -99,10 +99,49 @@ RowLayout {
             : (Power.headsetCharging ? Theme.green : Theme.yellow)
     }
 
+    Pill {
+        id: bedtimePill
+        uiScale: root.uiScale
+        visible: Bedtime.active
+        interactive: true
+        rightClickable: true
+
+        onClicked: Bedtime.snooze()
+        onRightClicked: Bedtime.triggerNudge()
+
+        Text {
+            id: bedtimeText
+            text: Bedtime.lowHealth ? "󰒲  Go to bed" : "󰒲  Bedtime"
+            color: Bedtime.lowHealth ? Theme.red : Theme.yellow
+            font {
+                family: Theme.fontFamily
+                pixelSize: Math.round(Theme.fontSize * root.uiScale)
+                bold: true
+            }
+
+            SequentialAnimation on opacity {
+                running: Bedtime.active
+                loops: Animation.Infinite
+                NumberAnimation {
+                    to: 0.45
+                    duration: Bedtime.lowHealth ? 700 : 1200
+                    easing.type: Easing.InOutSine
+                }
+                NumberAnimation {
+                    to: 1.0
+                    duration: Bedtime.lowHealth ? 700 : 1200
+                    easing.type: Easing.InOutSine
+                }
+            }
+        }
+    }
+
     StatChip {
         uiScale: root.uiScale
         value: (Config.bar.showWeekNumber ? (Config.bar.weekPrefix + root.isoWeekNumber(clock.date) + "  ") : "")
             + Qt.formatDateTime(clock.date, Config.bar.clockFormat)
-        accentColor: Theme.blue
+        accentColor: Bedtime.lowHealth
+            ? Theme.red
+            : (Bedtime.active ? Theme.yellow : Theme.blue)
     }
 }

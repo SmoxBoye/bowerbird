@@ -5,6 +5,7 @@ import Quickshell.Io
 import qs.config
 import qs.services
 import qs.modules.bar
+import qs.modules.bedtime
 import qs.modules.launcher
 import qs.modules.notifications
 import qs.modules.osd
@@ -50,11 +51,32 @@ ShellRoot {
         function reloadConfig(): void {
             Config.reload();
         }
+
+        function dismissBedtime(): void {
+            Bedtime.dismissTonight();
+        }
+
+        function snoozeBedtime(): void {
+            Bedtime.snooze();
+        }
+
+        function reenableBedtime(): void {
+            Bedtime.reenableTonight();
+        }
+
+        function nudgeBedtime(): void {
+            Bedtime.triggerNudge();
+        }
     }
 
     LazyLoader {
         active: Config.modules.bar
         BarModule {}
+    }
+
+    LazyLoader {
+        active: Config.modules.bedtime
+        BedtimeModule {}
     }
 
     LazyLoader {
