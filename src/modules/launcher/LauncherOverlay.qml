@@ -370,6 +370,39 @@ PanelWindow {
         return out;
     }
 
+    function makeScopeUnit(tag) {
+        const clean = (tag || "app")
+            .replace(/\.desktop$/i, "")
+            .replace(/[^a-zA-Z0-9._-]/g, "_")
+            .replace(/^[._-]+/, "")
+            .slice(0, 40) || "app";
+        const suffix = (Date.now() % 1000000).toString(36) + Math.floor(Math.random() * 1296).toString(36);
+        return "app-bowerbird-" + clean + "-" + suffix + ".scope";
+    }
+
+    function launchDetached(cmd, tag, workingDir) {
+        if (!cmd || cmd.length === 0)
+            return;
+        const unit = makeScopeUnit(tag);
+        const wd = workingDir || "";
+        // Isolate launched apps and commands in their own transient systemd
+        // user scope under app.slice so each app gets clean cgroup accounting
+        // and survives bowerbird.service stopping or restarting.
+        const script =
+            "unit=\"$1\"; wd=\"$2\"; shift 2; " +
+            "if command -v systemd-run >/dev/null 2>&1 && [ -S \"${XDG_RUNTIME_DIR:-}/bus\" ]; then " +
+                "if [ -n \"$wd\" ] && [ -d \"$wd\" ]; then " +
+                    "exec systemd-run --user --scope --slice=app.slice --unit=\"$unit\" --working-directory=\"$wd\" --quiet -- \"$@\"; " +
+                "else " +
+                    "exec systemd-run --user --scope --slice=app.slice --unit=\"$unit\" --quiet -- \"$@\"; " +
+                "fi; " +
+            "else " +
+                "if [ -n \"$wd\" ] && [ -d \"$wd\" ]; then cd \"$wd\"; fi; " +
+                "exec \"$@\"; " +
+            "fi";
+        Quickshell.execDetached(["sh", "-c", script, "bowerbird-launch", unit, wd].concat(cmd));
+    }
+
     function runItem(item) {
         if (!item)
             return;
@@ -381,13 +414,17 @@ PanelWindow {
         }
 
         if (item.kind === "shell") {
-            Quickshell.execDetached(["sh", "-c", item.shellCmd]);
+            launchDetached(["sh", "-c", item.shellCmd], "shell", "");
             close();
             return;
         }
 
         if (item.kind === "app" && item.entry) {
-            item.entry.execute();
+            const cmd = toCmd(item.entry.command || []);
+            if (!item.entry.runInTerminal && cmd.length > 0)
+                launchDetached(cmd, item.entry.id || item.entry.name, item.entry.workingDirectory);
+            else
+                item.entry.execute();
             close();
             return;
         }
@@ -395,10 +432,10 @@ PanelWindow {
         if (item.kind === "action") {
             switch (item.id) {
             case "action-lock":
-                Quickshell.execDetached(toCmd(Config.launcher.lockCommand));
+                launchDetached(toCmd(Config.launcher.lockCommand), "lock", "");
                 break;
             case "action-suspend":
-                Quickshell.execDetached(toCmd(Config.launcher.suspendCommand));
+                launchDetached(toCmd(Config.launcher.suspendCommand), "suspend", "");
                 break;
             case "action-compact":
                 Workspaces.compactMonitor("");
@@ -419,10 +456,10 @@ PanelWindow {
                 Workspaces.exitHyprland();
                 break;
             case "action-reboot":
-                Quickshell.execDetached(toCmd(Config.launcher.rebootCommand));
+                launchDetached(toCmd(Config.launcher.rebootCommand), "reboot", "");
                 break;
             case "action-shutdown":
-                Quickshell.execDetached(toCmd(Config.launcher.shutdownCommand));
+                launchDetached(toCmd(Config.launcher.shutdownCommand), "shutdown", "");
                 break;
             }
             close();

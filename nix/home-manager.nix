@@ -51,6 +51,9 @@ in
       };
       Service = {
         ExecStart = lib.getExe cfg.package;
+        # Only stop bowerbird itself on stop/restart so apps or hyprshutdown
+        # spawned from the launcher are never killed by cgroup teardown.
+        KillMode = "process";
         Restart = "on-failure";
         RestartSec = 2;
       };
