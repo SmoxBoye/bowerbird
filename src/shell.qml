@@ -37,6 +37,12 @@ ShellRoot {
         onPressed: ShellState.toggleLauncher()
     }
 
+    GlobalShortcut {
+        name: "toggle-audio"
+        description: "Toggle Bowerbird audio volume overlay"
+        onPressed: ShellState.toggleAudio()
+    }
+
     IpcHandler {
         target: "bowerbird"
 
@@ -46,6 +52,10 @@ ShellRoot {
 
         function toggleLauncher(): void {
             ShellState.toggleLauncher();
+        }
+
+        function toggleAudio(): void {
+            ShellState.toggleAudio();
         }
 
         function reloadConfig(): void {
@@ -82,6 +92,19 @@ ShellRoot {
 
         function toggleMicMute(): void {
             Privacy.toggleMicMute();
+        }
+
+        function audioStatus(): string {
+            return JSON.stringify({
+                sink: Audio.sinkName,
+                sinkPercent: Audio.sinkPercent,
+                sinkMuted: Audio.sinkMuted,
+                sinks: Audio.sinks.map(n => Audio.displayName(n, "")),
+                source: Audio.sourceName,
+                sourcePercent: Audio.sourcePercent,
+                sourceMuted: Audio.sourceMuted,
+                sources: Audio.sources.map(n => Audio.displayName(n, ""))
+            });
         }
     }
 

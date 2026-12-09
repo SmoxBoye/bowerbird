@@ -8,6 +8,7 @@ Singleton {
 
     property bool doorsHeld: false
     property bool launcherOpen: false
+    property bool audioOpen: false
     property bool menuOpen: false
     property string compactingMonitor: ""
 
@@ -15,6 +16,17 @@ Singleton {
         const next = !launcherOpen;
         closeOverlays();
         launcherOpen = next;
+    }
+
+    function toggleAudio() {
+        const next = !audioOpen;
+        closeOverlays();
+        audioOpen = next;
+    }
+
+    function openAudio() {
+        closeOverlays();
+        audioOpen = true;
     }
 
     function toggleMenu() {
@@ -25,6 +37,7 @@ Singleton {
 
     function closeOverlays() {
         launcherOpen = false;
+        audioOpen = false;
         menuOpen = false;
     }
 }

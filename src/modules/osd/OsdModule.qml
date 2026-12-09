@@ -1,4 +1,11 @@
+import QtQuick
 import Quickshell
 
-// Scaffold for a future PipeWire volume / brightness OSD overlay.
-Scope {}
+Scope {
+    VolumeOsd {}
+
+    LazyLoader {
+        activeAsync: true
+        AudioOverlay {}
+    }
+}

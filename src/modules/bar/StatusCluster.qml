@@ -92,11 +92,13 @@ RowLayout {
     StatChip {
         uiScale: root.uiScale
         visible: Config.stats.showHeadsetBattery
+        interactive: true
         label: "󰋋"
         value: Power.headsetLabel
         accentColor: Power.headsetLow
             ? Theme.red
             : (Power.headsetCharging ? Theme.green : Theme.yellow)
+        onClicked: ShellState.toggleAudio()
     }
 
     Pill {

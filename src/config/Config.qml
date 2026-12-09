@@ -25,6 +25,7 @@ Singleton {
     readonly property alias launcher: adapter.launcher
     readonly property alias bedtime: adapter.bedtime
     readonly property alias privacy: adapter.privacy
+    readonly property alias audio: adapter.audio
     readonly property alias modules: adapter.modules
 
     function reload() {
@@ -140,12 +141,21 @@ Singleton {
                 property int devicePollIntervalMs: 2500
             }
 
+            property JsonObject audio: JsonObject {
+                property int overlayWidth: 540
+                property int osdHideMs: 1500
+                property real maxVolume: 1.0
+                property int stepPercent: 5
+                property int fineStepPercent: 1
+                property int maxHoldStepPercent: 10
+            }
+
             property JsonObject modules: JsonObject {
                 property bool bar: true
                 property bool launcher: true
                 property bool bedtime: true
                 property bool notifications: false
-                property bool osd: false
+                property bool osd: true
             }
         }
     }

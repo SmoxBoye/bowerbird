@@ -92,6 +92,16 @@ PanelWindow {
     readonly property var builtInActions: [
         {
             kind: "action",
+            id: "action-audio",
+            title: "Volume & Audio",
+            subtitle: "Adjust headset & mic volume or switch devices",
+            glyph: "󰕾",
+            accentColor: Theme.accent,
+            destructive: false,
+            keywords: "volume audio sound mic headset speaker device mute slider mixer"
+        },
+        {
+            kind: "action",
             id: "action-lock",
             title: "Lock",
             subtitle: "Lock the screen",
@@ -431,6 +441,10 @@ PanelWindow {
 
         if (item.kind === "action") {
             switch (item.id) {
+            case "action-audio":
+                close();
+                Qt.callLater(() => ShellState.openAudio());
+                return;
             case "action-lock":
                 launchDetached(toCmd(Config.launcher.lockCommand), "lock", "");
                 break;
