@@ -11,6 +11,7 @@ PanelWindow {
 
     property ShellScreen activeScreen: pickFocusedScreen()
     property bool shown: false
+    property bool grabbingFocus: false
 
     // 0 = Output (sink), 1 = Microphone (source)
     property int activeRow: 0
@@ -52,16 +53,30 @@ PanelWindow {
         pickerIndex = 0;
         holdRepeats = 0;
         lastHoldKey = 0;
+        // Briefly take Exclusive focus on map so hjkl works immediately even
+        // if the cursor is elsewhere, then relax to OnDemand so focusing/pasting
+        // on another monitor works normally while open.
+        grabbingFocus = true;
         shown = true;
+        releaseFocusGrabTimer.restart();
         keyTarget.forceActiveFocus();
         Qt.callLater(() => keyTarget.forceActiveFocus());
     }
 
     function close() {
+        releaseFocusGrabTimer.stop();
+        grabbingFocus = false;
         pickerKind = "";
         holdRepeats = 0;
         lastHoldKey = 0;
         ShellState.audioOpen = false;
+    }
+
+    Timer {
+        id: releaseFocusGrabTimer
+        interval: 60
+        repeat: false
+        onTriggered: root.grabbingFocus = false
     }
 
     function openPicker(kind) {
@@ -138,7 +153,9 @@ PanelWindow {
     visible: shown
     screen: activeScreen
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: shown ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: !shown
+        ? WlrKeyboardFocus.None
+        : (grabbingFocus ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand)
     WlrLayershell.namespace: "bowerbird-audio"
     exclusionMode: ExclusionMode.Ignore
     color: "transparent"
@@ -156,6 +173,8 @@ PanelWindow {
             if (ShellState.audioOpen)
                 root.open();
             else {
+                releaseFocusGrabTimer.stop();
+                root.grabbingFocus = false;
                 root.pickerKind = "";
                 root.shown = false;
             }
@@ -283,6 +302,7 @@ PanelWindow {
         // Absorb clicks inside the card so they don't hit the backdrop scrim
         MouseArea {
             anchors.fill: parent
+            onClicked: keyTarget.forceActiveFocus()
         }
 
         ColumnLayout {

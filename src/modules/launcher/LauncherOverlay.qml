@@ -13,6 +13,7 @@ PanelWindow {
 
     property ShellScreen activeScreen: pickFocusedScreen()
     property bool shown: false
+    property bool grabbingFocus: false
 
     readonly property string monitorName: activeScreen ? activeScreen.name : ""
     readonly property real uiScale: Theme.scaleForScreen(activeScreen, monitorName)
@@ -41,15 +42,29 @@ PanelWindow {
         queryText = "";
         selectedIndex = 0;
         cancelConfirm();
+        // Briefly take Exclusive focus on map so typing works immediately even
+        // if the cursor is elsewhere, then relax to OnDemand so focusing/pasting
+        // on another monitor works normally while open.
+        grabbingFocus = true;
         shown = true;
+        releaseFocusGrabTimer.restart();
         searchInput.forceActiveFocus();
         Qt.callLater(() => searchInput.forceActiveFocus());
+    }
+
+    Timer {
+        id: releaseFocusGrabTimer
+        interval: 60
+        repeat: false
+        onTriggered: root.grabbingFocus = false
     }
 
     visible: shown
     screen: activeScreen
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: shown ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: !shown
+        ? WlrKeyboardFocus.None
+        : (grabbingFocus ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand)
     WlrLayershell.namespace: "bowerbird-launcher"
     exclusionMode: ExclusionMode.Ignore
 
@@ -59,6 +74,8 @@ PanelWindow {
             if (ShellState.launcherOpen)
                 root.open();
             else {
+                releaseFocusGrabTimer.stop();
+                root.grabbingFocus = false;
                 root.cancelConfirm();
                 root.shown = false;
             }
@@ -575,6 +592,7 @@ PanelWindow {
         // Absorb clicks inside the card so they don't hit the scrim
         MouseArea {
             anchors.fill: parent
+            onClicked: searchInput.forceActiveFocus()
         }
 
         ColumnLayout {
