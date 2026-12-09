@@ -40,8 +40,8 @@ Scope {
         margins.top: Math.round(14 * uiScale)
         color: "transparent"
 
-        implicitWidth: Math.min(Math.round(620 * uiScale), bannerCard.implicitWidth)
-        implicitHeight: bannerCard.implicitHeight
+        implicitWidth: Math.max(1, bannerCard.implicitWidth)
+        implicitHeight: Math.max(1, bannerCard.implicitHeight)
 
         Connections {
             target: Bedtime
@@ -53,7 +53,7 @@ Scope {
 
         Rectangle {
             id: bannerCard
-            anchors.centerIn: parent
+            anchors.fill: parent
             implicitWidth: bannerRow.implicitWidth + Math.round(28 * bannerWindow.uiScale)
             implicitHeight: bannerRow.implicitHeight + Math.round(20 * bannerWindow.uiScale)
             radius: Math.round((Theme.radius + 4) * bannerWindow.uiScale)
@@ -63,7 +63,13 @@ Scope {
 
             RowLayout {
                 id: bannerRow
-                anchors.centerIn: parent
+                anchors {
+                    fill: parent
+                    leftMargin: Math.round(14 * bannerWindow.uiScale)
+                    rightMargin: Math.round(14 * bannerWindow.uiScale)
+                    topMargin: Math.round(10 * bannerWindow.uiScale)
+                    bottomMargin: Math.round(10 * bannerWindow.uiScale)
+                }
                 spacing: Math.round(12 * bannerWindow.uiScale)
 
                 Text {
@@ -89,6 +95,8 @@ Scope {
                     }
 
                     Text {
+                        Layout.maximumWidth: Math.round(520 * bannerWindow.uiScale)
+                        wrapMode: Text.WordWrap
                         text: Bedtime.currentQuip
                         color: Theme.fg
                         font {

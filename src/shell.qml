@@ -106,6 +106,14 @@ ShellRoot {
                 sources: Audio.sources.map(n => Audio.displayName(n, ""))
             });
         }
+
+        function testBatteryAlert(device: string, tier: string): void {
+            Power.triggerTestAlert(device, tier);
+        }
+
+        function dismissBatteryAlert(): void {
+            Power.dismissAlert();
+        }
     }
 
     LazyLoader {

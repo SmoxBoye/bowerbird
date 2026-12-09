@@ -80,6 +80,7 @@ RowLayout {
     }
 
     StatChip {
+        id: mouseChip
         uiScale: root.uiScale
         visible: Config.stats.showMouseBattery
         label: "󰍽"
@@ -87,9 +88,18 @@ RowLayout {
         accentColor: Power.mouseLow
             ? Theme.red
             : (Power.mouseCharging ? Theme.green : Theme.yellow)
+
+        SequentialAnimation on opacity {
+            running: Power.mouseCritical
+            loops: Animation.Infinite
+            onRunningChanged: if (!running) mouseChip.opacity = 1.0
+            NumberAnimation { to: 0.45; duration: 700; easing.type: Easing.InOutSine }
+            NumberAnimation { to: 1.0; duration: 700; easing.type: Easing.InOutSine }
+        }
     }
 
     StatChip {
+        id: headsetChip
         uiScale: root.uiScale
         visible: Config.stats.showHeadsetBattery
         interactive: true
@@ -99,6 +109,14 @@ RowLayout {
             ? Theme.red
             : (Power.headsetCharging ? Theme.green : Theme.yellow)
         onClicked: ShellState.toggleAudio()
+
+        SequentialAnimation on opacity {
+            running: Power.headsetCritical
+            loops: Animation.Infinite
+            onRunningChanged: if (!running) headsetChip.opacity = 1.0
+            NumberAnimation { to: 0.45; duration: 700; easing.type: Easing.InOutSine }
+            NumberAnimation { to: 1.0; duration: 700; easing.type: Easing.InOutSine }
+        }
     }
 
     Pill {

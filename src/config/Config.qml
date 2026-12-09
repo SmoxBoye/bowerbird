@@ -97,6 +97,11 @@ Singleton {
                 property string mouseModelFilter: ""
                 property bool showHeadsetBattery: true
                 property int headsetPollIntervalMs: 30000
+                property bool batteryAlerts: true
+                property int batteryLowThreshold: 15
+                property int batteryCriticalThreshold: 5
+                property int batteryFinalThreshold: 1
+                property int batteryToastDurationMs: 8500
             }
 
             property JsonObject workspaces: JsonObject {
