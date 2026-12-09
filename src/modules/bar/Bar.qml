@@ -53,6 +53,10 @@ PanelWindow {
             }
             spacing: Math.round(Theme.spacing * root.uiScale)
 
+            InputMethodPill {
+                uiScale: root.uiScale
+            }
+
             PrivacyPill {
                 panelWindow: root
                 uiScale: root.uiScale

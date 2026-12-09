@@ -43,6 +43,12 @@ ShellRoot {
         onPressed: ShellState.toggleAudio()
     }
 
+    GlobalShortcut {
+        name: "toggle-input-method"
+        description: "Toggle between Swedish and Japanese input"
+        onPressed: KeyboardLayout.toggle()
+    }
+
     IpcHandler {
         target: "bowerbird"
 
@@ -113,6 +119,27 @@ ShellRoot {
 
         function dismissBatteryAlert(): void {
             Power.dismissAlert();
+        }
+
+        function toggleInputMethod(): void {
+            KeyboardLayout.toggle();
+        }
+
+        function setJapanese(): void {
+            KeyboardLayout.setJapanese();
+        }
+
+        function setSwedish(): void {
+            KeyboardLayout.setSwedish();
+        }
+
+        function inputMethodStatus(): string {
+            return JSON.stringify({
+                available: KeyboardLayout.available,
+                currentId: KeyboardLayout.currentId,
+                isJapanese: KeyboardLayout.isJapanese,
+                label: KeyboardLayout.fullLabel
+            });
         }
     }
 

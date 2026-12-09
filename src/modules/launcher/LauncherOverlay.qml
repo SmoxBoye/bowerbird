@@ -119,6 +119,18 @@ PanelWindow {
         },
         {
             kind: "action",
+            id: "action-input-method",
+            title: KeyboardLayout.isJapanese ? "Switch to Swedish (SE)" : "Switch to Japanese (あ)",
+            subtitle: KeyboardLayout.isJapanese
+                ? "Deactivate Mozc and return to Swedish layout"
+                : "Activate Japanese kana/kanji input (Mozc)",
+            glyph: KeyboardLayout.isJapanese ? "󰌌" : "あ",
+            accentColor: Theme.accent,
+            destructive: false,
+            keywords: "japanese swedish language keyboard layout ime mozc kana kanji jp se あ 日本語"
+        },
+        {
+            kind: "action",
             id: "action-lock",
             title: "Lock",
             subtitle: "Lock the screen",
@@ -461,6 +473,10 @@ PanelWindow {
             case "action-audio":
                 close();
                 Qt.callLater(() => ShellState.openAudio());
+                return;
+            case "action-input-method":
+                close();
+                Qt.callLater(() => KeyboardLayout.toggle());
                 return;
             case "action-lock":
                 launchDetached(toCmd(Config.launcher.lockCommand), "lock", "");

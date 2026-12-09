@@ -74,6 +74,7 @@ Singleton {
                 property bool showWeekNumber: true
                 property string weekPrefix: "v."
                 property bool showSystemTray: true
+                property bool showInputMethod: true
                 property int trayIconSize: 16
                 property bool autoScale: true
                 property real referenceDpi: 120
