@@ -53,6 +53,11 @@ PanelWindow {
             }
             spacing: Math.round(Theme.spacing * root.uiScale)
 
+            PrivacyPill {
+                panelWindow: root
+                uiScale: root.uiScale
+            }
+
             SystemTrayPill {
                 panelWindow: root
                 uiScale: root.uiScale

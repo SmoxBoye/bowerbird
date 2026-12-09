@@ -24,6 +24,7 @@ Singleton {
     readonly property alias workspaces: adapter.workspaces
     readonly property alias launcher: adapter.launcher
     readonly property alias bedtime: adapter.bedtime
+    readonly property alias privacy: adapter.privacy
     readonly property alias modules: adapter.modules
 
     function reload() {
@@ -127,6 +128,16 @@ Singleton {
                 property int vignetteIntervalMinutes: 3
                 property int vignetteDurationMs: 6000
                 property int snoozeMinutes: 15
+            }
+
+            property JsonObject privacy: JsonObject {
+                property bool enabled: true
+                property bool showMic: true
+                property bool showScreen: true
+                property bool showCamera: true
+                property bool showAudioCapture: true
+                property bool showRemoteDesktop: true
+                property int devicePollIntervalMs: 2500
             }
 
             property JsonObject modules: JsonObject {

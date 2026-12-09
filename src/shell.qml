@@ -67,6 +67,22 @@ ShellRoot {
         function nudgeBedtime(): void {
             Bedtime.triggerNudge();
         }
+
+        function privacyStatus(): string {
+            return JSON.stringify({
+                anyActive: Privacy.anyActive,
+                mic: Privacy.micApps,
+                micMuted: Privacy.micMuted,
+                screen: Privacy.screenApps,
+                camera: Privacy.cameraApps,
+                audioCapture: Privacy.audioCaptureApps,
+                remoteDesktop: Privacy.remoteDesktopApps
+            });
+        }
+
+        function toggleMicMute(): void {
+            Privacy.toggleMicMute();
+        }
     }
 
     LazyLoader {
