@@ -66,6 +66,10 @@ PanelWindow {
                 uiScale: root.uiScale
             }
 
+            NotificationsPill {
+                uiScale: root.uiScale
+            }
+
             SystemTrayPill {
                 panelWindow: root
                 uiScale: root.uiScale

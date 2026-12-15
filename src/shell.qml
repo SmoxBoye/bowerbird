@@ -85,6 +85,36 @@ ShellRoot {
         onPressed: Kiwi.toggleFlash(true)
     }
 
+    GlobalShortcut {
+        name: "toggle-notifications"
+        description: "Toggle Bowerbird notification center"
+        onPressed: ShellState.toggleNotifications()
+    }
+
+    GlobalShortcut {
+        name: "toggle-dnd"
+        description: "Toggle Bowerbird Do Not Disturb mode"
+        onPressed: Notifications.toggleDnd()
+    }
+
+    GlobalShortcut {
+        name: "toggle-notification-blur"
+        description: "Toggle notification streaming privacy blur"
+        onPressed: Notifications.toggleManualBlur()
+    }
+
+    GlobalShortcut {
+        name: "dismiss-notifications"
+        description: "Dismiss visible notification popups"
+        onPressed: Notifications.dismissAllPopups()
+    }
+
+    GlobalShortcut {
+        name: "toggle-stream-shield"
+        description: "Toggle manual Stream Shield window protection"
+        onPressed: StreamShield.toggleManualArmed()
+    }
+
     IpcHandler {
         target: "bowerbird"
 
@@ -213,6 +243,62 @@ ShellRoot {
 
         function kiwiStatus(): string {
             return Kiwi.statusJson();
+        }
+
+        function toggleNotifications(): void {
+            ShellState.toggleNotifications();
+        }
+
+        function toggleDnd(): void {
+            Notifications.toggleDnd();
+        }
+
+        function setDnd(enabled: bool): void {
+            Notifications.setDnd(enabled);
+        }
+
+        function toggleNotificationBlur(): void {
+            Notifications.toggleManualBlur();
+        }
+
+        function setNotificationBlur(enabled: bool): void {
+            Notifications.setManualBlur(enabled);
+        }
+
+        function dismissPopups(): void {
+            Notifications.dismissAllPopups();
+        }
+
+        function clearNotifications(): void {
+            Notifications.clearAll();
+        }
+
+        function testNotification(app: string, summary: string, body: string, urgency: string): void {
+            Notifications.sendTestNotification(app, summary, body, urgency);
+        }
+
+        function notificationsStatus(): string {
+            return Notifications.statusJson();
+        }
+
+        function toggleStreamShield(): void {
+            StreamShield.toggleManualArmed();
+        }
+
+        function setStreamShield(armed: bool): void {
+            StreamShield.setManualArmed(armed);
+        }
+
+        function toggleStreamShieldMonitor(monitor: string): void {
+            StreamShield.toggleMonitor(monitor);
+        }
+
+        function clearStreamShieldMonitors(): void {
+            StreamShield.clearPinnedMonitors();
+        }
+
+        function streamShieldStatus(): string {
+            return StreamShield.statusJson();
         }
     }
 

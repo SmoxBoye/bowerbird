@@ -10,6 +10,8 @@ Singleton {
     property bool launcherOpen: false
     property bool audioOpen: false
     property bool kiwiOpen: false
+    property bool notificationsOpen: false
+    property bool notificationReplyFocused: false
     property bool menuOpen: false
     property string compactingMonitor: ""
 
@@ -41,6 +43,17 @@ Singleton {
         kiwiOpen = true;
     }
 
+    function toggleNotifications() {
+        const next = !notificationsOpen;
+        closeOverlays();
+        notificationsOpen = next;
+    }
+
+    function openNotifications() {
+        closeOverlays();
+        notificationsOpen = true;
+    }
+
     function toggleMenu() {
         const next = !menuOpen;
         closeOverlays();
@@ -51,6 +64,8 @@ Singleton {
         launcherOpen = false;
         audioOpen = false;
         kiwiOpen = false;
+        notificationsOpen = false;
+        notificationReplyFocused = false;
         menuOpen = false;
     }
 }

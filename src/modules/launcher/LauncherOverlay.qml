@@ -121,6 +121,68 @@ PanelWindow {
         },
         {
             kind: "action",
+            id: "action-notifications",
+            title: "Notifications",
+            subtitle: Notifications.totalCount > 0
+                ? (Notifications.totalCount + " stored" + (Notifications.dnd ? " · DND on" : "") + (Notifications.privacyBlurActive ? " · Privacy blur active" : ""))
+                : (Notifications.dnd ? "Open notification center (DND on)" : "Open notification center"),
+            glyph: Notifications.dnd ? "󰂛" : "󰂚",
+            accentColor: Notifications.dnd ? Theme.yellow : Theme.accent,
+            destructive: false,
+            keywords: "notifications center history alerts messages swaync drawer"
+        },
+        {
+            kind: "action",
+            id: "action-dnd-toggle",
+            title: Notifications.dnd ? "Disable Do Not Disturb" : "Enable Do Not Disturb",
+            subtitle: Notifications.dnd
+                ? "Resume notification popups"
+                : "Silence notification popups while keeping history",
+            glyph: Notifications.dnd ? "󰂚" : "󰂛",
+            accentColor: Theme.yellow,
+            destructive: false,
+            keywords: "dnd do not disturb silence mute notifications quiet"
+        },
+        {
+            kind: "action",
+            id: "action-notif-blur-toggle",
+            title: Notifications.manualPrivacyBlur ? "Disable Manual Notification Blur" : "Enable Notification Privacy Blur",
+            subtitle: Notifications.streamDetected
+                ? "Auto-blurred while streaming (" + Notifications.privacyBlurReason + ")"
+                : (Notifications.manualPrivacyBlur
+                    ? "Return to automatic streaming-only blur"
+                    : "Manually blur all notification previews for privacy"),
+            glyph: "󰗹",
+            accentColor: Theme.red,
+            destructive: false,
+            keywords: "privacy blur stream streaming screen share hide notifications censor"
+        },
+        {
+            kind: "action",
+            id: "action-stream-shield-toggle",
+            title: StreamShield.manualArmed ? "Stream Shield: Switch to Auto" : "Stream Shield: Arm Now",
+            subtitle: StreamShield.shieldedCount > 0
+                ? ("Hiding " + StreamShield.shieldedCount + " window(s) via no_screen_share · " + StreamShield.targetMonitorsSummary)
+                : ("Auto-hide X.com & protected tabs on " + StreamShield.targetMonitorsSummary),
+            glyph: "󰗹",
+            accentColor: Theme.accent,
+            destructive: false,
+            keywords: "stream shield twitter x.com firefox noscreenshare no_screen_share privacy hide window obs"
+        },
+        {
+            kind: "action",
+            id: "action-notif-clear",
+            title: "Clear All Notifications",
+            subtitle: Notifications.totalCount > 0
+                ? ("Dismiss " + Notifications.totalCount + " stored notification" + (Notifications.totalCount === 1 ? "" : "s"))
+                : "No notifications to clear",
+            glyph: "󰎟",
+            accentColor: Theme.muted,
+            destructive: false,
+            keywords: "clear dismiss notifications history empty"
+        },
+        {
+            kind: "action",
             id: "action-kiwi",
             title: "Kiwi Highlight Guard",
             subtitle: "Tune highlight ceiling, floater dampening & flashbang guard",
@@ -518,6 +580,26 @@ PanelWindow {
             case "action-audio":
                 close();
                 Qt.callLater(() => ShellState.openAudio());
+                return;
+            case "action-notifications":
+                close();
+                Qt.callLater(() => ShellState.openNotifications());
+                return;
+            case "action-dnd-toggle":
+                Notifications.toggleDnd();
+                close();
+                return;
+            case "action-notif-blur-toggle":
+                Notifications.toggleManualBlur();
+                close();
+                return;
+            case "action-stream-shield-toggle":
+                StreamShield.toggleManualArmed();
+                close();
+                return;
+            case "action-notif-clear":
+                Notifications.clearAll();
+                close();
                 return;
             case "action-kiwi":
                 close();

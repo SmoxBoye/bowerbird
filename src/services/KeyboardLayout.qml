@@ -27,7 +27,10 @@ Singleton {
     }
 
     readonly property bool isJapanese: _pausedForOverlay || _rawIsJapanese
-    readonly property bool overlayActive: ShellState.launcherOpen || ShellState.audioOpen || ShellState.kiwiOpen
+    readonly property bool overlayActive: ShellState.launcherOpen
+        || ShellState.audioOpen
+        || ShellState.kiwiOpen
+        || (ShellState.notificationsOpen && !ShellState.notificationReplyFocused)
 
     readonly property string shortLabel: isJapanese ? "あ" : "SE"
     readonly property string fullLabel: isJapanese ? "Japanese (Mozc)" : "Swedish (SE)"

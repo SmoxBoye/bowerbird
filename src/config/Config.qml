@@ -25,8 +25,10 @@ Singleton {
     readonly property alias launcher: adapter.launcher
     readonly property alias bedtime: adapter.bedtime
     readonly property alias privacy: adapter.privacy
+    readonly property alias streamShield: adapter.streamShield
     readonly property alias audio: adapter.audio
     readonly property alias kiwi: adapter.kiwi
+    readonly property alias notifications: adapter.notifications
     readonly property alias modules: adapter.modules
 
     function reload() {
@@ -153,6 +155,20 @@ Singleton {
                 property int devicePollIntervalMs: 2500
             }
 
+            property JsonObject streamShield: JsonObject {
+                property bool enabled: true
+                property bool alwaysProtect: false
+                property list<string> monitors: [] // empty = auto-detect from screen share (or pinned in UI)
+                property bool fallbackAllMonitors: true
+                property var rules: [
+                    {
+                        name: "X.com",
+                        classPattern: "^(firefox|firefox-esr|firefox-nightly|librewolf|zen|zen-beta|chromium|google-chrome|brave-browser|vivaldi-stable)$",
+                        titlePattern: "( / X|^(\\(\\d+\\)\\s*)?X)(\\s+[—\\-]\\s+|$)|\\son (X|Twitter):\\s|さんはXを使っています:|\\b(x\\.com|twitter\\.com)\\b"
+                    }
+                ]
+            }
+
             property JsonObject audio: JsonObject {
                 property int overlayWidth: 540
                 property int osdHideMs: 1500
@@ -171,11 +187,34 @@ Singleton {
                 property int overlayPollIntervalMs: 250
             }
 
+            property JsonObject notifications: JsonObject {
+                property string position: "top-right" // top-right, top-left, bottom-right, bottom-left
+                property int popupWidth: 420
+                property int centerWidth: 480
+                property int maxPopups: 5
+                property int maxHistory: 60
+                property int defaultTimeoutMs: 5000
+                property int lowTimeoutMs: 3500
+                property int criticalTimeoutMs: 0 // 0 = sticky until dismissed
+                property bool respectAppTimeout: true
+                property int minTimeoutMs: 1500
+                property int maxTimeoutMs: 15000
+                property bool dndAllowCritical: true
+                property bool showBarPill: true
+                property bool alwaysShowBarPill: false
+                property bool blurWhenStreaming: true
+                property string blurMode: "auto" // auto, always, off
+                property bool blurInCenter: true
+                property bool blurHoverReveal: false
+                property bool blurShowAppName: true
+                property list<string> blurExemptApps: []
+            }
+
             property JsonObject modules: JsonObject {
                 property bool bar: true
                 property bool launcher: true
                 property bool bedtime: true
-                property bool notifications: false
+                property bool notifications: true
                 property bool osd: true
             }
         }

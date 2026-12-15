@@ -10,7 +10,7 @@ Pill {
     required property PanelWindow panelWindow
     interactive: true
     rightClickable: true
-    visible: Privacy.anyActive
+    visible: Privacy.anyActive || StreamShield.manualArmed || StreamShield.shieldedCount > 0
 
     onClicked: popup.toggle(root)
     onRightClicked: {
@@ -29,7 +29,9 @@ Pill {
             width: Math.round(7 * root.uiScale)
             height: Math.round(7 * root.uiScale)
             radius: Math.round(4 * root.uiScale)
-            color: Privacy.criticalActive ? Theme.red : Theme.yellow
+            color: Privacy.criticalActive
+                ? Theme.red
+                : (Privacy.anyActive ? Theme.yellow : Theme.accent)
 
             SequentialAnimation on opacity {
                 running: root.visible
@@ -104,6 +106,19 @@ Pill {
             font {
                 family: Theme.fontFamily
                 pixelSize: Math.round((Theme.fontSize + 1) * root.uiScale)
+            }
+        }
+
+        // Stream Shield active (hiding matched windows like X.com via no_screen_share)
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            visible: StreamShield.shieldedCount > 0 || StreamShield.manualArmed
+            text: StreamShield.shieldedCount > 0 ? ("󰗹 " + StreamShield.shieldedCount) : "󰗹"
+            color: StreamShield.shieldedCount > 0 ? Theme.accent : Theme.blue
+            font {
+                family: Theme.fontFamily
+                pixelSize: Math.round((Theme.fontSize + 1) * root.uiScale)
+                bold: StreamShield.shieldedCount > 0
             }
         }
     }

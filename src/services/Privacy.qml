@@ -2,6 +2,7 @@ pragma Singleton
 
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Services.Pipewire
 import qs.config
@@ -141,12 +142,38 @@ Singleton {
             arr.push(clean);
     }
 
+    function extractMonitorsFromNode(node, out) {
+        if (!node)
+            return;
+        const props = node.properties || {};
+        const haystack = [
+            node.name || "",
+            node.description || "",
+            node.nickname || "",
+            props["media.name"] || "",
+            props["node.description"] || "",
+            props["node.nick"] || ""
+        ].join(" ");
+        if (!haystack.trim())
+            return;
+
+        const mons = Hyprland.monitors.values;
+        for (let i = 0; i < mons.length; i++) {
+            const m = mons[i];
+            if (!m || !m.name)
+                continue;
+            if (haystack.indexOf(m.name) !== -1)
+                pushUnique(out, m.name);
+        }
+    }
+
     // Event-driven PipeWire graph classification
     readonly property var pwState: {
         const mic = [];
         const audioCap = [];
         const screen = [];
         const cam = [];
+        const streamMons = [];
         let micSourcesCount = 0;
         let micSourcesMuted = 0;
 
@@ -156,6 +183,7 @@ Singleton {
                 audioCaptureApps: audioCap,
                 screenApps: screen,
                 cameraApps: cam,
+                streamMonitors: streamMons,
                 allActiveSourcesMuted: false
             };
         }
@@ -209,8 +237,10 @@ Singleton {
                 pushUnique(cam, appLabelForNode(dst));
             } else if (isScreenSource(src)) {
                 pushUnique(screen, appLabelForNode(dst));
+                extractMonitorsFromNode(src, streamMons);
             } else if (dstClass === "Stream/Input/Video") {
                 pushUnique(screen, appLabelForNode(dst));
+                extractMonitorsFromNode(src, streamMons);
             }
         }
 
@@ -228,6 +258,7 @@ Singleton {
                 && (nName.startsWith("xdph") || app.includes("xdg-desktop-portal"))) {
                 if (screen.length === 0)
                     pushUnique(screen, "Screen Share");
+                extractMonitorsFromNode(n, streamMons);
             }
         }
 
@@ -239,6 +270,7 @@ Singleton {
             audioCaptureApps: audioCap,
             screenApps: screen,
             cameraApps: cam,
+            streamMonitors: streamMons,
             allActiveSourcesMuted: allMuted
         };
     }
@@ -257,6 +289,7 @@ Singleton {
     readonly property var screenApps: mergeUnique(pwState.screenApps, procScreenApps)
     readonly property var cameraApps: mergeUnique(pwState.cameraApps, procCameraApps)
     readonly property var remoteDesktopApps: procRemoteApps
+    readonly property var detectedStreamMonitors: pwState.streamMonitors
 
     readonly property bool micActive: Config.privacy.showMic && micApps.length > 0
     readonly property bool micMuted: pwState.allActiveSourcesMuted

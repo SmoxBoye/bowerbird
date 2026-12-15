@@ -8,3 +8,5 @@ singleton Audio 1.0 Audio.qml
 singleton KeyboardLayout 1.0 KeyboardLayout.qml
 singleton LauncherHistory 1.0 LauncherHistory.qml
 singleton Kiwi 1.0 Kiwi.qml
+singleton Notifications 1.0 Notifications.qml
+singleton StreamShield 1.0 StreamShield.qml
