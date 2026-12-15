@@ -87,7 +87,13 @@ ShellRoot {
 
     GlobalShortcut {
         name: "toggle-notifications"
-        description: "Toggle Bowerbird notification center"
+        description: "Toggle Bowerbird sidebar & notifications"
+        onPressed: ShellState.toggleNotifications()
+    }
+
+    GlobalShortcut {
+        name: "toggle-sidebar"
+        description: "Toggle Bowerbird right sidebar"
         onPressed: ShellState.toggleNotifications()
     }
 
@@ -246,6 +252,10 @@ ShellRoot {
         }
 
         function toggleNotifications(): void {
+            ShellState.toggleNotifications();
+        }
+
+        function toggleSidebar(): void {
             ShellState.toggleNotifications();
         }
 

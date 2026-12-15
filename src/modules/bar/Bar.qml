@@ -62,11 +62,6 @@ PanelWindow {
             }
 
             PrivacyPill {
-                panelWindow: root
-                uiScale: root.uiScale
-            }
-
-            NotificationsPill {
                 uiScale: root.uiScale
             }
 

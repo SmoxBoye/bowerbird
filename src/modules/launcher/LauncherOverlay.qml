@@ -122,14 +122,14 @@ PanelWindow {
         {
             kind: "action",
             id: "action-notifications",
-            title: "Notifications",
+            title: "Sidebar & Notifications",
             subtitle: Notifications.totalCount > 0
-                ? (Notifications.totalCount + " stored" + (Notifications.dnd ? " · DND on" : "") + (Notifications.privacyBlurActive ? " · Privacy blur active" : ""))
-                : (Notifications.dnd ? "Open notification center (DND on)" : "Open notification center"),
+                ? (Notifications.totalCount + " notifications" + (Notifications.dnd ? " · DND on" : "") + (Notifications.privacyBlurActive ? " · Privacy blur" : ""))
+                : "Notifications, privacy, stats & calendar",
             glyph: Notifications.dnd ? "󰂛" : "󰂚",
             accentColor: Notifications.dnd ? Theme.yellow : Theme.accent,
             destructive: false,
-            keywords: "notifications center history alerts messages swaync drawer"
+            keywords: "sidebar notifications center calendar privacy stats history alerts messages swaync drawer"
         },
         {
             kind: "action",

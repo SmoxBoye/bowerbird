@@ -156,12 +156,94 @@ RowLayout {
         }
     }
 
-    StatChip {
+    Pill {
+        id: clockPill
         uiScale: root.uiScale
-        value: (Config.bar.showWeekNumber ? (Config.bar.weekPrefix + root.isoWeekNumber(clock.date) + "  ") : "")
-            + Qt.formatDateTime(clock.date, Config.bar.clockFormat)
-        accentColor: Bedtime.lowHealth
-            ? Theme.red
-            : (Bedtime.active ? Theme.yellow : Theme.blue)
+        interactive: true
+        rightClickable: true
+        highlighted: ShellState.notificationsOpen
+
+        onClicked: ShellState.toggleNotifications()
+        onRightClicked: Notifications.toggleDnd()
+
+        TapHandler {
+            acceptedButtons: Qt.MiddleButton
+            onTapped: Notifications.toggleManualBlur()
+        }
+
+        readonly property bool showNotifCluster: Config.modules.notifications
+            && (Notifications.totalCount > 0 || Notifications.dnd || Notifications.privacyBlurActive)
+
+        Row {
+            spacing: Math.round(7 * root.uiScale)
+
+            // Unread indicator dot (red pulsing on critical, accent otherwise)
+            Rectangle {
+                id: unreadDot
+                visible: Config.modules.notifications && Notifications.unreadCount > 0 && !clockPill.highlighted
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.round(6 * root.uiScale)
+                height: Math.round(6 * root.uiScale)
+                radius: Math.round(3 * root.uiScale)
+                color: Notifications.hasUnreadCritical ? Theme.red : Theme.accent
+
+                SequentialAnimation on opacity {
+                    running: unreadDot.visible && Notifications.hasUnreadCritical
+                    loops: Animation.Infinite
+                    onRunningChanged: if (!running) unreadDot.opacity = 1.0
+                    NumberAnimation { to: 0.25; duration: 600; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 1.0; duration: 600; easing.type: Easing.InOutSine }
+                }
+            }
+
+            // Compact bell / DND / count badge when active
+            Text {
+                visible: clockPill.showNotifCluster
+                anchors.verticalCenter: parent.verticalCenter
+                text: (Notifications.dnd ? "󰂛" : "󰂚")
+                    + (Notifications.totalCount > 0 ? (" " + Notifications.totalCount) : "")
+                    + (Notifications.privacyBlurActive ? " 󰗹" : "")
+                color: clockPill.highlighted
+                    ? Theme.bg
+                    : (Notifications.hasUnreadCritical
+                        ? Theme.red
+                        : (Notifications.dnd
+                            ? Theme.yellow
+                            : (Notifications.privacyBlurActive ? Theme.red : Theme.accent)))
+                font {
+                    family: Theme.fontFamily
+                    pixelSize: Math.round(Theme.fontSize * root.uiScale)
+                    bold: true
+                }
+            }
+
+            // Subtle divider between notification badge and clock
+            Rectangle {
+                visible: clockPill.showNotifCluster
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.max(1, Math.round(1.5 * root.uiScale))
+                height: Math.round(12 * root.uiScale)
+                radius: width / 2
+                color: clockPill.highlighted ? Theme.bg : Theme.muted
+                opacity: clockPill.highlighted ? 0.45 : 0.65
+            }
+
+            // Clock & ISO week
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: (Config.bar.showWeekNumber ? (Config.bar.weekPrefix + root.isoWeekNumber(clock.date) + "  ") : "")
+                    + Qt.formatDateTime(clock.date, Config.bar.clockFormat)
+                color: clockPill.highlighted
+                    ? Theme.bg
+                    : (Bedtime.lowHealth
+                        ? Theme.red
+                        : (Bedtime.active ? Theme.yellow : Theme.blue))
+                font {
+                    family: Theme.fontFamily
+                    pixelSize: Math.round(Theme.fontSize * root.uiScale)
+                    bold: true
+                }
+            }
+        }
     }
 }
