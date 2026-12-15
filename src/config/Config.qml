@@ -26,6 +26,7 @@ Singleton {
     readonly property alias bedtime: adapter.bedtime
     readonly property alias privacy: adapter.privacy
     readonly property alias audio: adapter.audio
+    readonly property alias kiwi: adapter.kiwi
     readonly property alias modules: adapter.modules
 
     function reload() {
@@ -75,6 +76,7 @@ Singleton {
                 property string weekPrefix: "v."
                 property bool showSystemTray: true
                 property bool showInputMethod: true
+                property bool showKiwi: true
                 property int trayIconSize: 16
                 property bool autoScale: true
                 property real referenceDpi: 120
@@ -158,6 +160,15 @@ Singleton {
                 property int stepPercent: 5
                 property int fineStepPercent: 1
                 property int maxHoldStepPercent: 10
+            }
+
+            property JsonObject kiwi: JsonObject {
+                property int overlayWidth: 540
+                property int osdHideMs: 1500
+                property real step: 0.05
+                property real fineStep: 0.01
+                property int pollIntervalMs: 650
+                property int overlayPollIntervalMs: 250
             }
 
             property JsonObject modules: JsonObject {

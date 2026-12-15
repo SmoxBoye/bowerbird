@@ -49,6 +49,42 @@ ShellRoot {
         onPressed: KeyboardLayout.toggle()
     }
 
+    GlobalShortcut {
+        name: "toggle-kiwi"
+        description: "Toggle Kiwi adaptive highlight guard"
+        onPressed: Kiwi.toggle(true)
+    }
+
+    GlobalShortcut {
+        name: "toggle-kiwi-overlay"
+        description: "Toggle Kiwi tuning overlay"
+        onPressed: ShellState.toggleKiwi()
+    }
+
+    GlobalShortcut {
+        name: "cycle-kiwi-preset"
+        description: "Cycle Kiwi presets (Gaming / Balanced / Heavy)"
+        onPressed: Kiwi.cyclePreset(1, true)
+    }
+
+    GlobalShortcut {
+        name: "kiwi-ceiling-up"
+        description: "Raise Kiwi highlight brightness ceiling"
+        onPressed: Kiwi.adjustCeiling(Config.kiwi.step, true)
+    }
+
+    GlobalShortcut {
+        name: "kiwi-ceiling-down"
+        description: "Lower Kiwi highlight brightness ceiling"
+        onPressed: Kiwi.adjustCeiling(-Config.kiwi.step, true)
+    }
+
+    GlobalShortcut {
+        name: "toggle-kiwi-flash"
+        description: "Toggle Kiwi flashbang protection"
+        onPressed: Kiwi.toggleFlash(true)
+    }
+
     IpcHandler {
         target: "bowerbird"
 
@@ -149,6 +185,34 @@ ShellRoot {
                 isJapanese: KeyboardLayout.isJapanese,
                 label: KeyboardLayout.fullLabel
             });
+        }
+
+        function toggleKiwi(): void {
+            Kiwi.toggle(true);
+        }
+
+        function toggleKiwiOverlay(): void {
+            ShellState.toggleKiwi();
+        }
+
+        function cycleKiwiPreset(): void {
+            Kiwi.cyclePreset(1, true);
+        }
+
+        function setKiwiPreset(name: string): void {
+            Kiwi.setPreset(name, true);
+        }
+
+        function adjustKiwiCeiling(delta: real): void {
+            Kiwi.adjustCeiling(delta, true);
+        }
+
+        function toggleKiwiFlash(): void {
+            Kiwi.toggleFlash(true);
+        }
+
+        function kiwiStatus(): string {
+            return Kiwi.statusJson();
         }
     }
 

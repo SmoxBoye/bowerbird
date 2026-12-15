@@ -53,6 +53,10 @@ PanelWindow {
             }
             spacing: Math.round(Theme.spacing * root.uiScale)
 
+            KiwiPill {
+                uiScale: root.uiScale
+            }
+
             InputMethodPill {
                 uiScale: root.uiScale
             }

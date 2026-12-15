@@ -121,6 +121,28 @@ PanelWindow {
         },
         {
             kind: "action",
+            id: "action-kiwi",
+            title: "Kiwi Highlight Guard",
+            subtitle: "Tune highlight ceiling, floater dampening & flashbang guard",
+            glyph: "󰃟",
+            accentColor: Theme.green,
+            destructive: false,
+            keywords: "kiwi brightness glare highlight dim shader flashbang floater eye light sensitivity"
+        },
+        {
+            kind: "action",
+            id: "action-kiwi-toggle",
+            title: Kiwi.enabled ? "Disable Kiwi" : "Enable Kiwi",
+            subtitle: Kiwi.enabled
+                ? "Fade out adaptive highlight & flashbang guard"
+                : "Fade in adaptive highlight & flashbang guard (" + Kiwi.presetLabel + ")",
+            glyph: Kiwi.enabled ? "󰃞" : "󰃟",
+            accentColor: Kiwi.enabled ? Theme.muted : Theme.green,
+            destructive: false,
+            keywords: "kiwi toggle brightness glare highlight dim shader flashbang floater"
+        },
+        {
+            kind: "action",
             id: "action-input-method",
             title: KeyboardLayout.isJapanese ? "Switch to Swedish (SE)" : "Switch to Japanese (あ)",
             subtitle: KeyboardLayout.isJapanese
@@ -496,6 +518,14 @@ PanelWindow {
             case "action-audio":
                 close();
                 Qt.callLater(() => ShellState.openAudio());
+                return;
+            case "action-kiwi":
+                close();
+                Qt.callLater(() => ShellState.openKiwi());
+                return;
+            case "action-kiwi-toggle":
+                Kiwi.toggle(true);
+                close();
                 return;
             case "action-input-method":
                 KeyboardLayout.toggle();

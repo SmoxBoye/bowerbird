@@ -21,11 +21,14 @@
     {
       packages = forAllSystems (pkgs: rec {
         bowerbird = pkgs.callPackage ./nix { };
+        kiwi = pkgs.callPackage ./nix/kiwi.nix { };
+        bowerbird-kiwi = kiwi;
         default = bowerbird;
       });
 
       checks = forAllSystems (pkgs: {
         bowerbird = self.packages.${pkgs.stdenv.hostPlatform.system}.bowerbird;
+        kiwi = self.packages.${pkgs.stdenv.hostPlatform.system}.kiwi;
       });
 
       devShells = forAllSystems (pkgs: {
@@ -45,6 +48,26 @@
 
             export QS_DEBUG=1
             alias qsr="qs -p src"
+          '';
+        };
+
+        kiwi = pkgs.mkShell.override { stdenv = pkgs.hyprland.stdenv; } {
+          nativeBuildInputs = [
+            pkgs.cmake
+            pkgs.ninja
+            pkgs.pkg-config
+          ];
+          buildInputs = [
+            pkgs.hyprland
+            pkgs.hyprland.dev
+          ] ++ pkgs.hyprland.buildInputs;
+
+          shellHook = ''
+            echo "------------------------------------------------"
+            echo "Bowerbird Kiwi Plugin Development Environment"
+            echo "Build: cmake -S plugin -B plugin/build -G Ninja && cmake --build plugin/build"
+            echo "Load:  hyprctl plugin load \$PWD/plugin/build/libbowerbird-kiwi.so"
+            echo "------------------------------------------------"
           '';
         };
       });
