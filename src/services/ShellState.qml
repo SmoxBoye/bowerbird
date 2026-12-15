@@ -12,6 +12,9 @@ Singleton {
     property bool kiwiOpen: false
     property bool notificationsOpen: false
     property bool notificationReplyFocused: false
+    property bool yakuSheetOpen: false
+    property bool yakuSheetPoppedOut: false
+    property string yakuSheetFilter: "all"
     property bool menuOpen: false
     property string compactingMonitor: ""
 
@@ -54,6 +57,38 @@ Singleton {
         notificationsOpen = true;
     }
 
+    function toggleYakuSheet() {
+        if (yakuSheetPoppedOut) {
+            yakuSheetPoppedOut = false;
+            return;
+        }
+        const next = !yakuSheetOpen;
+        closeOverlays();
+        yakuSheetOpen = next;
+    }
+
+    function openYakuSheet() {
+        if (yakuSheetPoppedOut)
+            return;
+        closeOverlays();
+        yakuSheetOpen = true;
+    }
+
+    function popOutYakuSheet() {
+        closeOverlays();
+        yakuSheetPoppedOut = true;
+    }
+
+    function dockYakuSheet() {
+        yakuSheetPoppedOut = false;
+        closeOverlays();
+        yakuSheetOpen = true;
+    }
+
+    function closeYakuSheetWindow() {
+        yakuSheetPoppedOut = false;
+    }
+
     function toggleMenu() {
         const next = !menuOpen;
         closeOverlays();
@@ -66,6 +101,7 @@ Singleton {
         kiwiOpen = false;
         notificationsOpen = false;
         notificationReplyFocused = false;
+        yakuSheetOpen = false;
         menuOpen = false;
     }
 }

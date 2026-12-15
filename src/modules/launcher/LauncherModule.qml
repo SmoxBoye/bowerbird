@@ -6,4 +6,9 @@ Scope {
         activeAsync: true
         LauncherOverlay {}
     }
+
+    LazyLoader {
+        activeAsync: true
+        RiichiCheatSheet {}
+    }
 }

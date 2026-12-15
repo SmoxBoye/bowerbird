@@ -7,6 +7,7 @@ import Quickshell.Widgets
 import qs.config
 import qs.services
 import "Calculator.js" as Calc
+import "RiichiYaku.js" as Riichi
 
 PanelWindow {
     id: root
@@ -99,14 +100,70 @@ PanelWindow {
             return "actions";
         if (queryText.startsWith(">"))
             return "shell";
+        if (/^(mj\s|yaku(\s|$))/i.test(queryText))
+            return "yaku";
         return "all";
     }
 
     readonly property string strippedQuery: {
+        if (activeMode === "yaku")
+            return queryText.replace(/^(mj|yaku)\s*/i, "").trim();
         if (activeMode !== "all")
             return queryText.slice(1).trim();
         return queryText.trim();
     }
+
+    function yakuTierColor(tier) {
+        if (tier === "yakuman")
+            return Theme.red;
+        if (tier === "6" || tier === "special")
+            return Theme.yellow;
+        if (tier === "3")
+            return Theme.green;
+        if (tier === "2")
+            return Theme.accent;
+        return Theme.blue;
+    }
+
+    function tileSuitColor(suit) {
+        if (suit === "m" || suit === "dragon-red")
+            return Theme.red;
+        if (suit === "p")
+            return Theme.accent;
+        if (suit === "s" || suit === "dragon-green")
+            return Theme.green;
+        if (suit === "dragon-white")
+            return "#e2e8f0";
+        return Theme.blue;
+    }
+
+    function makeYakuResult(hit) {
+        const y = hit.item;
+        const accent = yakuTierColor(y.tier);
+        const titleStr = y.category === "score"
+            ? y.romaji
+            : (y.romaji + " · " + y.english + (y.jp ? (" (" + y.jp + ")") : ""));
+        return {
+            kind: "yaku",
+            id: y.id,
+            title: titleStr,
+            subtitle: y.summary,
+            icon: "",
+            glyph: y.glyph || "麻",
+            accentColor: accent,
+            destructive: false,
+            badge: hit.badge,
+            copyValue: hit.copyValue,
+            yakuItem: y,
+            tileGroups: hit.tileGroups,
+            score: hit.score,
+            frecency: 0
+        };
+    }
+
+    readonly property var selectedResult: (results.length > 0 && selectedIndex >= 0 && selectedIndex < results.length)
+        ? results[selectedIndex]
+        : null
 
     readonly property var builtInActions: [
         {
@@ -180,6 +237,16 @@ PanelWindow {
             accentColor: Theme.muted,
             destructive: false,
             keywords: "clear dismiss notifications history empty"
+        },
+        {
+            kind: "action",
+            id: "action-yaku-sheet",
+            title: "Riichi Yaku Cheat Sheet",
+            subtitle: "View all Riichi Mahjong yaku, tile examples, open-hand filter & score chart",
+            glyph: "麻",
+            accentColor: Theme.green,
+            destructive: false,
+            keywords: "riichi mahjong yaku cheat sheet all list reference score table"
         },
         {
             kind: "action",
@@ -408,6 +475,37 @@ PanelWindow {
             return list;
         }
 
+        // 2b. Riichi Mahjong Yaku & Score Reference (mj / yaku prefix)
+        if (mode === "yaku") {
+            const wantsSheet = q.length === 0 || /^(all|sheet|cheat|list|full|overview)/i.test(q);
+            if (wantsSheet) {
+                list.push({
+                    kind: "action",
+                    id: "action-yaku-sheet",
+                    title: "Open Full Yaku Cheat Sheet",
+                    subtitle: "View all yaku by Han tier, open-hand filter, tile examples & score table",
+                    icon: "",
+                    glyph: "麻",
+                    accentColor: Theme.green,
+                    destructive: false,
+                    score: 10000,
+                    frecency: 0
+                });
+            }
+            const yakuCap = Math.min(maxItems, wantsSheet ? 5 : 6);
+            const hits = Riichi.search(q, true, yakuCap);
+            for (let yi = 0; yi < hits.length; yi++)
+                list.push(makeYakuResult(hits[yi]));
+            return list;
+        }
+
+        // 2c. Unified Mahjong lookup for distinctive terms (no prefix needed)
+        if (mode === "all" && q.length >= 3) {
+            const uHits = Riichi.search(q, false, 4);
+            for (let ui = 0; ui < uHits.length; ui++)
+                list.push(makeYakuResult(uHits[ui]));
+        }
+
         // 3. Built-in Actions (: prefix or unified search)
         if (mode === "actions" || (mode === "all" && q.length > 0)) {
             for (let i = 0; i < builtInActions.length; i++) {
@@ -551,7 +649,7 @@ PanelWindow {
         if (!item)
             return;
 
-        if (item.kind === "calc") {
+        if (item.kind === "calc" || item.kind === "yaku") {
             Quickshell.clipboardText = item.copyValue;
             close();
             return;
@@ -604,6 +702,10 @@ PanelWindow {
             case "action-kiwi":
                 close();
                 Qt.callLater(() => ShellState.openKiwi());
+                return;
+            case "action-yaku-sheet":
+                close();
+                Qt.callLater(() => ShellState.openYakuSheet());
                 return;
             case "action-kiwi-toggle":
                 Kiwi.toggle(true);
@@ -782,6 +884,8 @@ PanelWindow {
                                 return "󰌌";
                             if (root.activeMode === "shell")
                                 return "󰆍";
+                            if (root.activeMode === "yaku")
+                                return "麻";
                             return "󰍉";
                         }
                         color: {
@@ -791,11 +895,14 @@ PanelWindow {
                                 return Theme.yellow;
                             if (root.activeMode === "shell")
                                 return Theme.accent;
+                            if (root.activeMode === "yaku")
+                                return Theme.green;
                             return Theme.accent;
                         }
                         font {
                             family: Theme.fontFamily
                             pixelSize: Math.round((Theme.fontSize + 4) * root.uiScale)
+                            bold: root.activeMode === "yaku"
                         }
                     }
 
@@ -833,9 +940,45 @@ PanelWindow {
                         Text {
                             visible: searchInput.text.length === 0
                             anchors.verticalCenter: parent.verticalCenter
-                            text: "Search apps, math, or commands..."
+                            text: "Search apps, math, yaku (mj ), or commands..."
                             color: Theme.muted
                             font: searchInput.font
+                        }
+                    }
+
+                    // Clickable "All Yaku" shortcut pill inside YAKU mode
+                    Rectangle {
+                        visible: root.activeMode === "yaku"
+                        implicitHeight: Math.round(24 * root.uiScale)
+                        implicitWidth: sheetBtnLbl.implicitWidth + Math.round(14 * root.uiScale)
+                        radius: Math.round(5 * root.uiScale)
+                        color: sheetBtnHover.hovered ? Theme.green : Theme.bg
+                        border.width: 1
+                        border.color: Theme.green
+
+                        Text {
+                            id: sheetBtnLbl
+                            anchors.centerIn: parent
+                            text: "All Yaku"
+                            color: sheetBtnHover.hovered ? Theme.bg : Theme.green
+                            font {
+                                family: Theme.fontFamily
+                                pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
+                                bold: true
+                            }
+                        }
+
+                        HoverHandler {
+                            id: sheetBtnHover
+                            cursorShape: Qt.PointingHandCursor
+                        }
+
+                        TapHandler {
+                            acceptedButtons: Qt.LeftButton
+                            onTapped: {
+                                root.close();
+                                Qt.callLater(() => ShellState.openYakuSheet());
+                            }
                         }
                     }
 
@@ -849,8 +992,22 @@ PanelWindow {
                         Text {
                             id: modeBadge
                             anchors.centerIn: parent
-                            text: root.activeMode === "calc" ? "CALC" : (root.activeMode === "actions" ? "CMD" : "RUN")
-                            color: root.activeMode === "calc" ? Theme.green : (root.activeMode === "actions" ? Theme.yellow : Theme.accent)
+                            text: {
+                                if (root.activeMode === "calc")
+                                    return "CALC";
+                                if (root.activeMode === "actions")
+                                    return "CMD";
+                                if (root.activeMode === "yaku")
+                                    return "YAKU";
+                                return "RUN";
+                            }
+                            color: {
+                                if (root.activeMode === "calc" || root.activeMode === "yaku")
+                                    return Theme.green;
+                                if (root.activeMode === "actions")
+                                    return Theme.yellow;
+                                return Theme.accent;
+                            }
                             font {
                                 family: Theme.fontFamily
                                 pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
@@ -952,9 +1109,32 @@ PanelWindow {
                                 }
                             }
 
+                            // Han / rule badge pill on Riichi Mahjong rows
+                            Rectangle {
+                                visible: resultRow.modelData.kind === "yaku" && !!resultRow.modelData.badge
+                                implicitHeight: Math.round(22 * root.uiScale)
+                                implicitWidth: yakuRowBadge.implicitWidth + Math.round(12 * root.uiScale)
+                                radius: Math.round(5 * root.uiScale)
+                                color: Qt.rgba(resultRow.modelData.accentColor.r, resultRow.modelData.accentColor.g, resultRow.modelData.accentColor.b, 0.16)
+                                border.width: 1
+                                border.color: Qt.rgba(resultRow.modelData.accentColor.r, resultRow.modelData.accentColor.g, resultRow.modelData.accentColor.b, 0.5)
+
+                                Text {
+                                    id: yakuRowBadge
+                                    anchors.centerIn: parent
+                                    text: resultRow.modelData.badge || ""
+                                    color: resultRow.modelData.accentColor
+                                    font {
+                                        family: Theme.fontFamily
+                                        pixelSize: Math.round(Math.max(10, Theme.fontSizeSmall - 1) * root.uiScale)
+                                        bold: true
+                                    }
+                                }
+                            }
+
                             Text {
                                 visible: resultRow.isSelected
-                                text: resultRow.modelData.kind === "calc"
+                                text: (resultRow.modelData.kind === "calc" || resultRow.modelData.kind === "yaku")
                                     ? "󰆏"
                                     : (resultRow.modelData.destructive ? "󰀪" : "󰌑")
                                 color: resultRow.modelData.destructive ? resultRow.modelData.accentColor : Theme.muted
@@ -988,11 +1168,186 @@ PanelWindow {
                     horizontalAlignment: Text.AlignHCenter
                     text: root.activeMode === "calc"
                         ? "Type an expression, e.g. 2+2*5 or sqrt(144)"
-                        : (root.activeMode === "shell" ? "Type a shell command to run" : "No matches")
+                        : (root.activeMode === "shell"
+                            ? "Type a shell command to run"
+                            : (root.activeMode === "yaku"
+                                ? "Try: flush, 2 han open, yakuman, furiten, or 3 han 40 fu"
+                                : "No matches"))
                     color: Theme.muted
                     font {
                         family: Theme.fontFamily
                         pixelSize: Math.round(Theme.fontSize * root.uiScale)
+                    }
+                }
+            }
+
+            // Rich detail + styled mini-tile preview card when a Riichi Mahjong item is selected
+            Rectangle {
+                id: yakuPreview
+                readonly property var sel: root.selectedResult
+                readonly property var yaku: (sel && sel.kind === "yaku") ? sel.yakuItem : null
+                readonly property var groups: (sel && sel.kind === "yaku" && sel.tileGroups) ? sel.tileGroups : []
+
+                visible: yaku !== null && root.pendingAction === null
+                Layout.fillWidth: true
+                implicitHeight: yakuPrevCol.implicitHeight + Math.round(22 * root.uiScale)
+                radius: Math.round(Theme.radius * root.uiScale)
+                color: Theme.surface
+                border.width: 1
+                border.color: sel ? Qt.rgba(sel.accentColor.r, sel.accentColor.g, sel.accentColor.b, 0.55) : Theme.muted
+
+                ColumnLayout {
+                    id: yakuPrevCol
+                    anchors {
+                        left: parent.left
+                        right: parent.right
+                        top: parent.top
+                        margins: Math.round(11 * root.uiScale)
+                    }
+                    spacing: Math.round(8 * root.uiScale)
+
+                    // Header: Title + Japanese kana/kanji + Han badge
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Math.round(8 * root.uiScale)
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: Math.round(2 * root.uiScale)
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: yakuPreview.yaku
+                                    ? (yakuPreview.yaku.category === "score"
+                                        ? yakuPreview.yaku.romaji
+                                        : (yakuPreview.yaku.romaji + "  ·  " + yakuPreview.yaku.english))
+                                    : ""
+                                color: Qt.lighter(Theme.fg, 1.15)
+                                elide: Text.ElideRight
+                                font {
+                                    family: Theme.fontFamily
+                                    pixelSize: Math.round((Theme.fontSize + 2) * root.uiScale)
+                                    bold: true
+                                }
+                            }
+
+                            Text {
+                                visible: !!yakuPreview.yaku && yakuPreview.yaku.jp !== ""
+                                Layout.fillWidth: true
+                                text: yakuPreview.yaku
+                                    ? (yakuPreview.yaku.jp + (yakuPreview.yaku.kana ? ("  ·  " + yakuPreview.yaku.kana) : ""))
+                                    : ""
+                                color: Theme.muted
+                                elide: Text.ElideRight
+                                font {
+                                    family: Theme.fontFamily
+                                    pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            visible: !!yakuPreview.sel && !!yakuPreview.sel.badge
+                            implicitHeight: Math.round(24 * root.uiScale)
+                            implicitWidth: prevBadgeTxt.implicitWidth + Math.round(14 * root.uiScale)
+                            radius: Math.round(6 * root.uiScale)
+                            color: yakuPreview.sel
+                                ? Qt.rgba(yakuPreview.sel.accentColor.r, yakuPreview.sel.accentColor.g, yakuPreview.sel.accentColor.b, 0.2)
+                                : Theme.bg
+                            border.width: 1
+                            border.color: yakuPreview.sel ? yakuPreview.sel.accentColor : Theme.muted
+
+                            Text {
+                                id: prevBadgeTxt
+                                anchors.centerIn: parent
+                                text: yakuPreview.sel ? (yakuPreview.sel.badge || "") : ""
+                                color: yakuPreview.sel ? yakuPreview.sel.accentColor : Theme.fg
+                                font {
+                                    family: Theme.fontFamily
+                                    pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
+                                    bold: true
+                                }
+                            }
+                        }
+                    }
+
+                    // Styled mini Mahjong tile chips grouped by meld
+                    Flow {
+                        visible: yakuPreview.groups.length > 0
+                        Layout.fillWidth: true
+                        spacing: Math.round(10 * root.uiScale)
+
+                        Repeater {
+                            model: yakuPreview.groups
+
+                            Row {
+                                id: meldRow
+                                required property var modelData
+                                spacing: Math.round(2 * root.uiScale)
+
+                                Repeater {
+                                    model: meldRow.modelData
+
+                                    Rectangle {
+                                        id: tileChip
+                                        required property var modelData
+                                        readonly property color suitCol: root.tileSuitColor(modelData.suit)
+
+                                        implicitWidth: Math.max(Math.round(26 * root.uiScale), tileLbl.implicitWidth + Math.round(10 * root.uiScale))
+                                        implicitHeight: Math.round(30 * root.uiScale)
+                                        radius: Math.round(5 * root.uiScale)
+                                        color: Theme.bg
+                                        border.width: 1
+                                        border.color: Qt.rgba(suitCol.r, suitCol.g, suitCol.b, 0.55)
+
+                                        // Subtle bottom tile-back ridge for crisp mahjong tile feel
+                                        Rectangle {
+                                            anchors {
+                                                left: parent.left
+                                                right: parent.right
+                                                bottom: parent.bottom
+                                                leftMargin: 2
+                                                rightMargin: 2
+                                                bottomMargin: 1
+                                            }
+                                            height: Math.max(2, Math.round(2 * root.uiScale))
+                                            radius: 1
+                                            color: tileChip.suitCol
+                                            opacity: 0.7
+                                        }
+
+                                        Text {
+                                            id: tileLbl
+                                            anchors {
+                                                horizontalCenter: parent.horizontalCenter
+                                                verticalCenter: parent.verticalCenter
+                                                verticalCenterOffset: -Math.round(1 * root.uiScale)
+                                            }
+                                            text: tileChip.modelData.label
+                                            color: tileChip.suitCol
+                                            font {
+                                                family: Theme.fontFamily
+                                                pixelSize: Math.round(Theme.fontSize * root.uiScale)
+                                                bold: true
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Full rules, edge-case notes, or Ron/Tsumo payout breakdown
+                    Text {
+                        Layout.fillWidth: true
+                        text: yakuPreview.yaku ? yakuPreview.yaku.details : ""
+                        color: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.92)
+                        wrapMode: Text.Wrap
+                        lineHeight: 1.22
+                        font {
+                            family: Theme.fontFamily
+                            pixelSize: Math.round(Theme.fontSize * root.uiScale)
+                        }
                     }
                 }
             }
@@ -1087,7 +1442,7 @@ PanelWindow {
                 Layout.rightMargin: Math.round(4 * root.uiScale)
 
                 Text {
-                    text: "= math  ·  : actions  ·  > shell"
+                    text: "= math  ·  : actions  ·  > shell  ·  mj yaku"
                     color: Theme.muted
                     font {
                         family: Theme.fontFamily

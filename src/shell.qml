@@ -121,6 +121,12 @@ ShellRoot {
         onPressed: StreamShield.toggleManualArmed()
     }
 
+    GlobalShortcut {
+        name: "toggle-yaku-sheet"
+        description: "Toggle Riichi Mahjong yaku cheat sheet"
+        onPressed: ShellState.toggleYakuSheet()
+    }
+
     IpcHandler {
         target: "bowerbird"
 
@@ -309,6 +315,14 @@ ShellRoot {
 
         function streamShieldStatus(): string {
             return StreamShield.statusJson();
+        }
+
+        function toggleYakuSheet(): void {
+            ShellState.toggleYakuSheet();
+        }
+
+        function popOutYakuSheet(): void {
+            ShellState.popOutYakuSheet();
         }
     }
 

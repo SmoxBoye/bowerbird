@@ -30,6 +30,7 @@ Singleton {
     readonly property bool overlayActive: ShellState.launcherOpen
         || ShellState.audioOpen
         || ShellState.kiwiOpen
+        || ShellState.yakuSheetOpen
         || (ShellState.notificationsOpen && !ShellState.notificationReplyFocused)
 
     readonly property string shortLabel: isJapanese ? "あ" : "SE"
