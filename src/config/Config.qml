@@ -116,9 +116,13 @@ Singleton {
                 property int width: 620
                 property int maxResults: 8
                 property int confirmDelayMs: 900
+                property int maxHistoryPerItem: 50
+                property int maxTrackedItems: 200
+                property real frecencyHalfLifeDays: 1.0
                 property list<string> lockCommand: ["hyprlock"]
                 property list<string> suspendCommand: ["systemctl", "suspend"]
                 property list<string> rebootCommand: ["hyprshutdown", "-t", "Restarting...", "--post-cmd", "systemctl reboot"]
+                property list<string> rebootWindowsCommand: ["hyprshutdown", "-t", "Rebooting into Windows...", "--post-cmd", "reboot-windows"]
                 property list<string> shutdownCommand: ["hyprshutdown", "-t", "Shutting down...", "--post-cmd", "systemctl poweroff"]
             }
 

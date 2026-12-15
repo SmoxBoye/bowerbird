@@ -23,6 +23,7 @@ PanelWindow {
     property var pendingAction: null
     property bool confirmArmed: false
     property real confirmProgress: 0
+    property double openTimestamp: 0
 
     function pickFocusedScreen() {
         const focusedName = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
@@ -38,6 +39,7 @@ PanelWindow {
 
     function open() {
         activeScreen = pickFocusedScreen();
+        openTimestamp = Date.now();
         searchInput.text = "";
         queryText = "";
         selectedIndex = 0;
@@ -111,7 +113,7 @@ PanelWindow {
             kind: "action",
             id: "action-audio",
             title: "Volume & Audio",
-            subtitle: "Adjust headset & mic volume or switch devices",
+            subtitle: "Adjust device & app volumes or route audio",
             glyph: "󰕾",
             accentColor: Theme.accent,
             destructive: false,
@@ -213,6 +215,16 @@ PanelWindow {
         },
         {
             kind: "action",
+            id: "action-reboot-windows",
+            title: "Reboot to Windows",
+            subtitle: "Restart into Windows once",
+            glyph: "󰖳",
+            accentColor: Theme.blue,
+            destructive: true,
+            keywords: "windows reboot restart dualboot win os"
+        },
+        {
+            kind: "action",
             id: "action-shutdown",
             title: "Shutdown",
             subtitle: "Power off the computer",
@@ -263,6 +275,8 @@ PanelWindow {
     readonly property var results: {
         if (!shown)
             return [];
+        const _historyRev = LauncherHistory.revision;
+        const now = openTimestamp > 0 ? openTimestamp : Date.now();
         const mode = activeMode;
         const q = strippedQuery;
         const maxItems = Math.max(1, Config.launcher.maxResults);
@@ -282,7 +296,8 @@ PanelWindow {
                     accentColor: Theme.green,
                     destructive: false,
                     copyValue: calc.formatted,
-                    score: 10000
+                    score: 10000,
+                    frecency: 0
                 });
             }
             if (mode === "calc")
@@ -302,7 +317,8 @@ PanelWindow {
                     accentColor: Theme.accent,
                     destructive: false,
                     shellCmd: q,
-                    score: 10000
+                    score: 10000,
+                    frecency: 0
                 });
             }
             return list;
@@ -316,6 +332,7 @@ PanelWindow {
                     ? (500 - i)
                     : scoreMatch(q, act.title, act.keywords + " " + act.subtitle);
                 if (sc > 0) {
+                    const frecency = LauncherHistory.scoreFor(act.id, now);
                     list.push({
                         kind: "action",
                         id: act.id,
@@ -325,12 +342,13 @@ PanelWindow {
                         glyph: act.glyph,
                         accentColor: act.accentColor,
                         destructive: act.destructive,
-                        score: sc + 20 // Slight priority on exact/prefix action matches
+                        score: sc + LauncherHistory.boostForScore(frecency),
+                        frecency: frecency
                     });
                 }
             }
             if (mode === "actions") {
-                list.sort((a, b) => b.score - a.score);
+                list.sort((a, b) => b.score - a.score || b.frecency - a.frecency || a.title.localeCompare(b.title));
                 return list.slice(0, maxItems);
             }
         }
@@ -345,9 +363,11 @@ PanelWindow {
                 + (entry.keywords ? entry.keywords.join(" ") : "") + " " + (entry.id || "");
             const sc = q.length === 0 ? 100 : scoreMatch(q, entry.name, extra);
             if (sc > 0) {
+                const appId = "app-" + (entry.id || entry.name);
+                const frecency = LauncherHistory.scoreFor(appId, now);
                 list.push({
                     kind: "app",
-                    id: "app-" + entry.id,
+                    id: appId,
                     title: entry.name,
                     subtitle: entry.genericName || entry.comment || "",
                     icon: "",
@@ -355,15 +375,16 @@ PanelWindow {
                     accentColor: Theme.fg,
                     destructive: false,
                     entry: entry,
-                    score: sc
+                    score: q.length === 0 ? frecency : sc + LauncherHistory.boostForScore(frecency),
+                    frecency: frecency
                 });
             }
         }
 
         if (q.length === 0)
-            list.sort((a, b) => a.title.localeCompare(b.title));
+            list.sort((a, b) => b.frecency - a.frecency || a.title.localeCompare(b.title));
         else
-            list.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
+            list.sort((a, b) => b.score - a.score || b.frecency - a.frecency || a.title.localeCompare(b.title));
 
         const top = list.slice(0, maxItems);
         for (let k = 0; k < top.length; k++) {
@@ -459,6 +480,7 @@ PanelWindow {
         }
 
         if (item.kind === "app" && item.entry) {
+            LauncherHistory.recordUse(item.id);
             const cmd = toCmd(item.entry.command || []);
             if (!item.entry.runInTerminal && cmd.length > 0)
                 launchDetached(cmd, item.entry.id || item.entry.name, item.entry.workingDirectory);
@@ -469,14 +491,15 @@ PanelWindow {
         }
 
         if (item.kind === "action") {
+            LauncherHistory.recordUse(item.id);
             switch (item.id) {
             case "action-audio":
                 close();
                 Qt.callLater(() => ShellState.openAudio());
                 return;
             case "action-input-method":
+                KeyboardLayout.toggle();
                 close();
-                Qt.callLater(() => KeyboardLayout.toggle());
                 return;
             case "action-lock":
                 launchDetached(toCmd(Config.launcher.lockCommand), "lock", "");
@@ -504,6 +527,9 @@ PanelWindow {
                 break;
             case "action-reboot":
                 launchDetached(toCmd(Config.launcher.rebootCommand), "reboot", "");
+                break;
+            case "action-reboot-windows":
+                launchDetached(toCmd(Config.launcher.rebootWindowsCommand), "reboot-windows", "");
                 break;
             case "action-shutdown":
                 launchDetached(toCmd(Config.launcher.shutdownCommand), "shutdown", "");

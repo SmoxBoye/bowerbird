@@ -6,3 +6,4 @@ singleton Bedtime 1.0 Bedtime.qml
 singleton Privacy 1.0 Privacy.qml
 singleton Audio 1.0 Audio.qml
 singleton KeyboardLayout 1.0 KeyboardLayout.qml
+singleton LauncherHistory 1.0 LauncherHistory.qml

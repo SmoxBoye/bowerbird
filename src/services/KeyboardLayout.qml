@@ -10,8 +10,12 @@ Singleton {
 
     property bool available: false
     property string currentId: "keyboard-se"
+    // Temporarily pause Japanese IME while keyboard-driven overlays (launcher /
+    // hjkl audio sliders) are open so commands and hjkl keys always arrive as
+    // raw Latin input, then restore Japanese when the overlay closes.
+    property bool _pausedForOverlay: false
 
-    readonly property bool isJapanese: {
+    readonly property bool _rawIsJapanese: {
         const id = (currentId || "").toLowerCase();
         return id === "mozc"
             || id === "anthy"
@@ -22,8 +26,23 @@ Singleton {
             || id.endsWith("-jp");
     }
 
+    readonly property bool isJapanese: _pausedForOverlay || _rawIsJapanese
+    readonly property bool overlayActive: ShellState.launcherOpen || ShellState.audioOpen
+
     readonly property string shortLabel: isJapanese ? "あ" : "SE"
     readonly property string fullLabel: isJapanese ? "Japanese (Mozc)" : "Swedish (SE)"
+
+    onOverlayActiveChanged: {
+        if (overlayActive) {
+            if (_rawIsJapanese && !_pausedForOverlay) {
+                _pausedForOverlay = true;
+                _runSwitch("-c", "");
+            }
+        } else if (_pausedForOverlay) {
+            _pausedForOverlay = false;
+            _runSwitch("-o", "mozc");
+        }
+    }
 
     function refresh() {
         if (!pollProc.running)
@@ -47,10 +66,12 @@ Singleton {
     }
 
     function setJapanese() {
+        _pausedForOverlay = false;
         _runSwitch("-o", "mozc");
     }
 
     function setSwedish() {
+        _pausedForOverlay = false;
         _runSwitch("-c", "keyboard-se");
     }
 

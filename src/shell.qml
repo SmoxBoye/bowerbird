@@ -109,7 +109,16 @@ ShellRoot {
                 source: Audio.sourceName,
                 sourcePercent: Audio.sourcePercent,
                 sourceMuted: Audio.sourceMuted,
-                sources: Audio.sources.map(n => Audio.displayName(n, ""))
+                sources: Audio.sources.map(n => Audio.displayName(n, "")),
+                streams: Audio.playbackStreams.map(n => ({
+                    id: n.id,
+                    app: Audio.streamAppName(n),
+                    subtitle: Audio.streamSubtitle(n),
+                    icon: Audio.streamIcon(n),
+                    percent: Audio.streamPercent(n),
+                    muted: Audio.streamMuted(n),
+                    sink: Audio.streamSinkName(n)
+                }))
             });
         }
 
