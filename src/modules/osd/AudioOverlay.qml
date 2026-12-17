@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
-import Quickshell.Hyprland
 import Quickshell.Wayland
 import qs.config
 import qs.services
@@ -9,7 +8,7 @@ import qs.services
 PanelWindow {
     id: root
 
-    property ShellScreen activeScreen: pickFocusedScreen()
+    property ShellScreen activeScreen: ShellState.pickFocusedScreen()
     property bool shown: false
     property bool grabbingFocus: false
 
@@ -57,20 +56,8 @@ PanelWindow {
         return null;
     }
 
-    function pickFocusedScreen() {
-        const focusedName = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
-        const screens = Quickshell.screens;
-        if (focusedName) {
-            for (let i = 0; i < screens.length; i++) {
-                if (screens[i] && screens[i].name === focusedName)
-                    return screens[i];
-            }
-        }
-        return screens.length > 0 ? screens[0] : null;
-    }
-
     function open() {
-        activeScreen = pickFocusedScreen();
+        activeScreen = ShellState.pickFocusedScreen();
         activeRow = 0;
         pickerKind = "";
         pickerStreamId = -1;
@@ -454,516 +441,15 @@ PanelWindow {
             }
             spacing: Math.round(10 * root.uiScale)
 
-            // Reusable inline slider + contextual device picker block
-            component AudioRowBlock: ColumnLayout {
-                id: block
-                required property int rowIndex
-                required property string kind        // "sink", "source", or "stream"
-                required property string title
-                required property string deviceName
-                required property int percent
-                required property real volume
-                required property bool muted
-                required property color liveAccent
-                required property string glyph
-                property string subtitle: ""
-                property string iconSource: ""
-                property var streamNode: null
-                property bool allowRowWheel: true
-
-                readonly property bool rowSelected: root.activeRow === rowIndex
-                readonly property bool pickerOpen: kind === "stream"
-                    ? (root.pickerKind === "stream" && !!streamNode && root.pickerStreamId === streamNode.id)
-                    : (root.pickerKind === kind)
-                readonly property real clampedRatio: Math.max(0, Math.min(1, volume / Audio.maxVol))
-                readonly property color effectiveAccent: muted ? Theme.red : (percent > 100 ? Theme.yellow : liveAccent)
-
-                function adjustByStep(deltaPercent) {
-                    if (block.kind === "sink")
-                        Audio.adjustSinkVolume(deltaPercent);
-                    else if (block.kind === "source")
-                        Audio.adjustSourceVolume(deltaPercent);
-                    else if (block.streamNode)
-                        Audio.adjustStreamVolume(block.streamNode, deltaPercent);
-                }
-
-                function setAbsoluteVolume(targetVol) {
-                    if (block.kind === "sink")
-                        Audio.setSinkVolume(targetVol);
-                    else if (block.kind === "source")
-                        Audio.setSourceVolume(targetVol);
-                    else if (block.streamNode)
-                        Audio.setStreamVolume(block.streamNode, targetVol);
-                }
-
-                function toggleMute() {
-                    if (block.kind === "sink")
-                        Audio.toggleSinkMute();
-                    else if (block.kind === "source")
-                        Audio.toggleSourceMute();
-                    else if (block.streamNode)
-                        Audio.toggleStreamMute(block.streamNode);
-                }
-
-                Layout.fillWidth: true
-                spacing: Math.round(6 * root.uiScale)
-
-                Rectangle {
-                    id: rowCard
-                    Layout.fillWidth: true
-                    implicitHeight: rowCol.implicitHeight + Math.round(20 * root.uiScale)
-                    radius: Math.round(Theme.radius * root.uiScale)
-                    color: block.rowSelected ? Theme.surface : Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.45)
-                    border.width: block.rowSelected ? 1 : 0
-                    border.color: block.pickerOpen ? Theme.muted : block.effectiveAccent
-
-                    Behavior on color {
-                        ColorAnimation { duration: Theme.animFast }
-                    }
-
-                    // Left selection accent bar
-                    Rectangle {
-                        visible: block.rowSelected
-                        anchors {
-                            left: parent.left
-                            top: parent.top
-                            bottom: parent.bottom
-                            margins: Math.round(6 * root.uiScale)
-                        }
-                        width: Math.round(3 * root.uiScale)
-                        radius: Math.round(2 * root.uiScale)
-                        color: block.pickerOpen ? Theme.muted : block.effectiveAccent
-                    }
-
-                    WheelHandler {
-                        enabled: block.allowRowWheel
-                        onWheel: event => {
-                            root.activeRow = block.rowIndex;
-                            const fine = (event.modifiers & Qt.ShiftModifier) !== 0;
-                            const step = fine ? Config.audio.fineStepPercent : Config.audio.stepPercent;
-                            const dir = event.angleDelta.y > 0 ? 1 : -1;
-                            block.adjustByStep(dir * step);
-                        }
-                    }
-
-                    ColumnLayout {
-                        id: rowCol
-                        anchors {
-                            left: parent.left
-                            right: parent.right
-                            top: parent.top
-                            leftMargin: Math.round(16 * root.uiScale)
-                            rightMargin: Math.round(14 * root.uiScale)
-                            topMargin: Math.round(10 * root.uiScale)
-                        }
-                        spacing: Math.round(8 * root.uiScale)
-
-                        // Header row: icon (mute button) + title/subtitle + device badge + percentage
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: Math.round(10 * root.uiScale)
-
-                            // Clickable mute icon button (real app icon when available, Nerd Font fallback)
-                            Rectangle {
-                                implicitWidth: Math.round(30 * root.uiScale)
-                                implicitHeight: Math.round(30 * root.uiScale)
-                                radius: Math.round(Theme.radius * root.uiScale)
-                                color: muteHover.hovered ? Theme.bg : "transparent"
-
-                                Image {
-                                    id: appIconImg
-                                    readonly property int iconPx: Math.round(22 * root.uiScale)
-                                    visible: block.iconSource !== "" && status !== Image.Error
-                                    anchors.centerIn: parent
-                                    source: block.iconSource
-                                    width: iconPx
-                                    height: iconPx
-                                    sourceSize.width: iconPx * 2
-                                    sourceSize.height: iconPx * 2
-                                    fillMode: Image.PreserveAspectFit
-                                    asynchronous: true
-                                    opacity: block.muted ? 0.35 : 1.0
-
-                                    Behavior on opacity {
-                                        NumberAnimation { duration: Theme.animFast }
-                                    }
-                                }
-
-                                // Muted corner badge over app icons so mute state stays unmistakable
-                                Rectangle {
-                                    visible: appIconImg.visible && block.muted
-                                    anchors {
-                                        right: parent.right
-                                        bottom: parent.bottom
-                                        margins: Math.round(1 * root.uiScale)
-                                    }
-                                    width: Math.round(14 * root.uiScale)
-                                    height: Math.round(14 * root.uiScale)
-                                    radius: width / 2
-                                    color: Theme.bg
-                                    border.width: 1
-                                    border.color: Theme.red
-
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: "󰖁"
-                                        color: Theme.red
-                                        font {
-                                            family: Theme.fontFamily
-                                            pixelSize: Math.round(9 * root.uiScale)
-                                        }
-                                    }
-                                }
-
-                                Text {
-                                    visible: !appIconImg.visible
-                                    anchors.centerIn: parent
-                                    text: block.glyph
-                                    color: block.effectiveAccent
-                                    font {
-                                        family: Theme.fontFamily
-                                        pixelSize: Math.round((Theme.fontSize + 4) * root.uiScale)
-                                    }
-                                }
-
-                                HoverHandler {
-                                    id: muteHover
-                                    cursorShape: Qt.PointingHandCursor
-                                }
-
-                                TapHandler {
-                                    acceptedButtons: Qt.LeftButton
-                                    onTapped: {
-                                        root.activeRow = block.rowIndex;
-                                        block.toggleMute();
-                                    }
-                                }
-                            }
-
-                            // Title + optional stream/media subtitle
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                Layout.minimumWidth: Math.round(80 * root.uiScale)
-                                spacing: Math.round(1 * root.uiScale)
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: block.title
-                                    color: Theme.fg
-                                    elide: Text.ElideRight
-                                    font {
-                                        family: Theme.fontFamily
-                                        pixelSize: Math.round((Theme.fontSize + 1) * root.uiScale)
-                                        bold: block.rowSelected
-                                    }
-                                }
-
-                                Text {
-                                    visible: block.subtitle !== ""
-                                    Layout.fillWidth: true
-                                    text: block.subtitle
-                                    color: Theme.muted
-                                    elide: Text.ElideRight
-                                    font {
-                                        family: Theme.fontFamily
-                                        pixelSize: Math.round(Math.max(10, Theme.fontSizeSmall - 1) * root.uiScale)
-                                    }
-                                }
-                            }
-
-                            // Clickable device badge (opens contextual device / routing picker)
-                            Rectangle {
-                                readonly property int maxBadgeW: Math.round((block.kind === "stream" ? 190 : 250) * root.uiScale)
-                                Layout.maximumWidth: maxBadgeW
-                                implicitWidth: Math.min(maxBadgeW, devBadgeText.implicitWidth + Math.round(34 * root.uiScale))
-                                implicitHeight: Math.round(26 * root.uiScale)
-                                radius: Math.round(6 * root.uiScale)
-                                color: block.pickerOpen
-                                    ? Theme.bg
-                                    : (devBadgeHover.hovered ? Theme.bg : Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.65))
-                                border.width: block.pickerOpen ? 1 : 0
-                                border.color: Theme.accent
-
-                                RowLayout {
-                                    anchors {
-                                        fill: parent
-                                        leftMargin: Math.round(10 * root.uiScale)
-                                        rightMargin: Math.round(8 * root.uiScale)
-                                    }
-                                    spacing: Math.round(6 * root.uiScale)
-
-                                    Text {
-                                        id: devBadgeText
-                                        Layout.fillWidth: true
-                                        text: block.deviceName
-                                        color: block.pickerOpen ? Theme.accent : Theme.blue
-                                        elide: Text.ElideRight
-                                        font {
-                                            family: Theme.fontFamily
-                                            pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
-                                        }
-                                    }
-
-                                    Text {
-                                        text: block.pickerOpen ? "▴" : "▾"
-                                        color: block.pickerOpen ? Theme.accent : Theme.muted
-                                        font {
-                                            family: Theme.fontFamily
-                                            pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
-                                            bold: true
-                                        }
-                                    }
-                                }
-
-                                HoverHandler {
-                                    id: devBadgeHover
-                                    cursorShape: Qt.PointingHandCursor
-                                }
-
-                                TapHandler {
-                                    acceptedButtons: Qt.LeftButton
-                                    onTapped: root.openPicker(block.kind, block.streamNode)
-                                }
-                            }
-
-                            Text {
-                                Layout.minimumWidth: Math.round(44 * root.uiScale)
-                                horizontalAlignment: Text.AlignRight
-                                text: block.muted ? "MUTE" : (block.percent + "%")
-                                color: block.muted ? Theme.red : Theme.fg
-                                font {
-                                    family: Theme.fontFamily
-                                    pixelSize: Math.round(Theme.fontSize * root.uiScale)
-                                    bold: true
-                                }
-                            }
-                        }
-
-                        // Draggable horizontal slider track
-                        Item {
-                            id: sliderArea
-                            Layout.fillWidth: true
-                            implicitHeight: Math.round(22 * root.uiScale)
-
-                            // Always allow wheel volume adjust directly on the slider track
-                            WheelHandler {
-                                enabled: !block.allowRowWheel
-                                onWheel: event => {
-                                    root.activeRow = block.rowIndex;
-                                    const fine = (event.modifiers & Qt.ShiftModifier) !== 0;
-                                    const step = fine ? Config.audio.fineStepPercent : Config.audio.stepPercent;
-                                    const dir = event.angleDelta.y > 0 ? 1 : -1;
-                                    block.adjustByStep(dir * step);
-                                }
-                            }
-
-                            Rectangle {
-                                id: sliderTrack
-                                anchors {
-                                    left: parent.left
-                                    right: parent.right
-                                    verticalCenter: parent.verticalCenter
-                                }
-                                height: Math.round(8 * root.uiScale)
-                                radius: Math.round(4 * root.uiScale)
-                                color: Theme.bg
-
-                                Rectangle {
-                                    anchors {
-                                        left: parent.left
-                                        top: parent.top
-                                        bottom: parent.bottom
-                                    }
-                                    width: Math.round(parent.width * (block.muted ? 0 : block.clampedRatio))
-                                    radius: parent.radius
-                                    color: block.effectiveAccent
-
-                                    Behavior on width {
-                                        enabled: !sliderDrag.pressed
-                                        NumberAnimation {
-                                            duration: 75
-                                            easing.type: Easing.OutCubic
-                                        }
-                                    }
-
-                                    Behavior on color {
-                                        ColorAnimation { duration: Theme.animFast }
-                                    }
-                                }
-                            }
-
-                            // Slider thumb knob
-                            Rectangle {
-                                visible: !block.muted
-                                anchors.verticalCenter: sliderTrack.verticalCenter
-                                x: Math.max(0, Math.min(sliderTrack.width - width,
-                                    Math.round(sliderTrack.width * block.clampedRatio - width / 2)))
-                                width: Math.round(14 * root.uiScale)
-                                height: Math.round(14 * root.uiScale)
-                                radius: Math.round(7 * root.uiScale)
-                                color: Theme.fg
-                                border.width: Math.round(2 * root.uiScale)
-                                border.color: block.effectiveAccent
-
-                                Behavior on x {
-                                    enabled: !sliderDrag.pressed
-                                    NumberAnimation {
-                                        duration: 75
-                                        easing.type: Easing.OutCubic
-                                    }
-                                }
-                            }
-
-                            MouseArea {
-                                id: sliderDrag
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-
-                                function applyAt(mx) {
-                                    if (sliderTrack.width <= 0)
-                                        return;
-                                    root.activeRow = block.rowIndex;
-                                    root.closePicker();
-                                    const ratio = Math.max(0, Math.min(1, mx / sliderTrack.width));
-                                    block.setAbsoluteVolume(ratio * Audio.maxVol);
-                                }
-
-                                onPressed: mouse => applyAt(mouse.x)
-                                onPositionChanged: mouse => {
-                                    if (pressed)
-                                        applyAt(mouse.x);
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Contextual expandable device picker menu (opens on Tab or badge click)
-                Rectangle {
-                    visible: block.pickerOpen
-                    Layout.fillWidth: true
-                    Layout.leftMargin: Math.round(12 * root.uiScale)
-                    implicitHeight: pickerCol.implicitHeight + Math.round(12 * root.uiScale)
-                    radius: Math.round(Theme.radius * root.uiScale)
-                    color: Theme.surface
-                    border.width: 1
-                    border.color: Theme.accent
-
-                    ColumnLayout {
-                        id: pickerCol
-                        anchors {
-                            left: parent.left
-                            right: parent.right
-                            top: parent.top
-                            margins: Math.round(6 * root.uiScale)
-                        }
-                        spacing: Math.round(3 * root.uiScale)
-
-                        Repeater {
-                            model: block.pickerOpen ? root.pickerItems : []
-
-                            Rectangle {
-                                id: devRow
-                                required property var modelData
-                                required property int index
-
-                                readonly property bool isFollowDefault: !!(modelData && modelData.__followDefault)
-                                readonly property bool isFocused: index === root.pickerIndex
-                                readonly property bool isCurrent: {
-                                    if (isFollowDefault)
-                                        return false;
-                                    const cur = block.kind === "sink"
-                                        ? Audio.sink
-                                        : (block.kind === "source" ? Audio.source : Audio.streamSink(block.streamNode));
-                                    return !!(cur && modelData && cur.id === modelData.id);
-                                }
-
-                                Layout.fillWidth: true
-                                implicitHeight: Math.round(34 * root.uiScale)
-                                radius: Math.round(6 * root.uiScale)
-                                color: isFocused
-                                    ? Theme.bg
-                                    : (devHover.hovered ? Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.55) : "transparent")
-
-                                RowLayout {
-                                    anchors {
-                                        fill: parent
-                                        leftMargin: Math.round(10 * root.uiScale)
-                                        rightMargin: Math.round(10 * root.uiScale)
-                                    }
-                                    spacing: Math.round(8 * root.uiScale)
-
-                                    Text {
-                                        text: devRow.isFollowDefault
-                                            ? (devRow.isFocused ? "▸" : "↺")
-                                            : (devRow.isCurrent ? "●" : (devRow.isFocused ? "▸" : " "))
-                                        color: devRow.isFollowDefault
-                                            ? (devRow.isFocused ? Theme.accent : Theme.muted)
-                                            : (devRow.isCurrent ? Theme.green : Theme.accent)
-                                        font {
-                                            family: Theme.fontFamily
-                                            pixelSize: Math.round(Theme.fontSize * root.uiScale)
-                                            bold: true
-                                        }
-                                    }
-
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: devRow.isFollowDefault
-                                            ? "Follow default output"
-                                            : Audio.displayName(devRow.modelData, "Device")
-                                        color: devRow.isFollowDefault
-                                            ? (devRow.isFocused ? Theme.fg : Theme.muted)
-                                            : (devRow.isCurrent ? Theme.green : (devRow.isFocused ? Theme.fg : Theme.blue))
-                                        elide: Text.ElideRight
-                                        font {
-                                            family: Theme.fontFamily
-                                            pixelSize: Math.round(Theme.fontSize * root.uiScale)
-                                            bold: devRow.isFocused || devRow.isCurrent
-                                        }
-                                    }
-
-                                    Text {
-                                        visible: devRow.isFocused
-                                        text: "󰌑"
-                                        color: Theme.accent
-                                        font {
-                                            family: Theme.fontFamily
-                                            pixelSize: Math.round(Theme.fontSize * root.uiScale)
-                                        }
-                                    }
-                                }
-
-                                HoverHandler {
-                                    id: devHover
-                                    cursorShape: Qt.PointingHandCursor
-                                }
-
-                                TapHandler {
-                                    acceptedButtons: Qt.LeftButton
-                                    onTapped: root.commitPickerItem(devRow.modelData)
-                                }
-                            }
-                        }
-
-                        Text {
-                            visible: root.pickerItems.length === 0
-                            Layout.fillWidth: true
-                            Layout.margins: Math.round(8 * root.uiScale)
-                            text: "No devices available"
-                            color: Theme.muted
-                            font {
-                                family: Theme.fontFamily
-                                pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
-                            }
-                        }
-                    }
-                }
-            }
-
             // Output (Headset / Speakers)
             AudioRowBlock {
                 rowIndex: 0
+                activeRow: root.activeRow
+                pickerKind: root.pickerKind
+                pickerStreamId: root.pickerStreamId
+                pickerItems: root.pickerItems
+                pickerIndex: root.pickerIndex
+                uiScale: root.uiScale
                 kind: "sink"
                 title: "Output"
                 deviceName: Audio.sinkName
@@ -974,11 +460,21 @@ PanelWindow {
                 glyph: Audio.sinkMuted || Audio.sinkPercent === 0
                     ? "󰖁"
                     : (Audio.sinkPercent < 35 ? "󰕿" : (Audio.sinkPercent < 70 ? "󰖀" : "󰕾"))
+                onRowActivated: idx => root.activeRow = idx
+                onPickerRequested: (k, st) => root.openPicker(k, st)
+                onPickerDismissed: root.closePicker()
+                onPickerItemCommitted: item => root.commitPickerItem(item)
             }
 
             // Input (Microphone)
             AudioRowBlock {
                 rowIndex: 1
+                activeRow: root.activeRow
+                pickerKind: root.pickerKind
+                pickerStreamId: root.pickerStreamId
+                pickerItems: root.pickerItems
+                pickerIndex: root.pickerIndex
+                uiScale: root.uiScale
                 kind: "source"
                 title: "Microphone"
                 deviceName: Audio.sourceName
@@ -987,6 +483,10 @@ PanelWindow {
                 muted: Audio.sourceMuted
                 liveAccent: Theme.blue
                 glyph: Audio.sourceMuted ? "󰍭" : "󰍬"
+                onRowActivated: idx => root.activeRow = idx
+                onPickerRequested: (k, st) => root.openPicker(k, st)
+                onPickerDismissed: root.closePicker()
+                onPickerItemCommitted: item => root.commitPickerItem(item)
             }
 
             // Applications divider (hidden when no active playback streams)
@@ -1053,6 +553,12 @@ PanelWindow {
                                 required property int index
 
                                 rowIndex: 2 + index
+                                activeRow: root.activeRow
+                                pickerKind: root.pickerKind
+                                pickerStreamId: root.pickerStreamId
+                                pickerItems: root.pickerItems
+                                pickerIndex: root.pickerIndex
+                                uiScale: root.uiScale
                                 kind: "stream"
                                 streamNode: modelData
                                 title: Audio.streamAppName(modelData)
@@ -1067,6 +573,10 @@ PanelWindow {
                                 liveAccent: Theme.green
                                 glyph: muted ? "󰖁" : "󰎆"
                                 allowRowWheel: !appsFlickable.interactive
+                                onRowActivated: idx => root.activeRow = idx
+                                onPickerRequested: (k, st) => root.openPicker(k, st)
+                                onPickerDismissed: root.closePicker()
+                                onPickerItemCommitted: item => root.commitPickerItem(item)
                             }
                         }
                     }

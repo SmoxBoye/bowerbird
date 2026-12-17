@@ -12,18 +12,6 @@ Scope {
     readonly property string windowTitle: "Bowerbird — Riichi Yaku Cheat Sheet"
     property bool _floatRuleInstalled: false
 
-    function pickFocusedScreen() {
-        const focusedName = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
-        const screens = Quickshell.screens;
-        if (focusedName) {
-            for (let i = 0; i < screens.length; i++) {
-                if (screens[i] && screens[i].name === focusedName)
-                    return screens[i];
-            }
-        }
-        return screens.length > 0 ? screens[0] : null;
-    }
-
     // Ensure the popped-out FloatingWindow opens floating & centered by default on Hyprland
     function ensureFloatingWindowRule() {
         if (_floatRuleInstalled)
@@ -67,7 +55,7 @@ Scope {
     PanelWindow {
         id: overlayWin
 
-        property ShellScreen activeScreen: scopeRoot.pickFocusedScreen()
+        property ShellScreen activeScreen: ShellState.pickFocusedScreen()
         property bool shown: false
         property bool grabbingFocus: false
 
@@ -75,7 +63,7 @@ Scope {
         readonly property real uiScale: Theme.scaleForScreen(activeScreen, monitorName)
 
         function open() {
-            activeScreen = scopeRoot.pickFocusedScreen();
+            activeScreen = ShellState.pickFocusedScreen();
             overlayContent.resetScroll();
             grabbingFocus = true;
             shown = true;

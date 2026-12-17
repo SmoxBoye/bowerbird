@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import qs.config
+import qs.services
 
 Rectangle {
     id: root
@@ -49,14 +50,6 @@ Rectangle {
         displayMonth = now.getMonth();
     }
 
-    function isoWeekNumber(year, month, day) {
-        const d = new Date(Date.UTC(year, month, day));
-        const dayNum = d.getUTCDay() || 7;
-        d.setUTCDate(d.getUTCDate() + 4 - dayNum);
-        const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-        return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
-    }
-
     // Build 6 weeks x 7 days (Monday-first), plus ISO week number for each row
     readonly property var calendarWeeks: {
         const y = displayYear;
@@ -80,7 +73,7 @@ Rectangle {
                 const cm = cellDate.getMonth();
                 const cd = cellDate.getDate();
                 if (d === 0)
-                    rowWeekNum = isoWeekNumber(cy, cm, cd);
+                    rowWeekNum = ShellState.isoWeekNumber(cy, cm, cd);
                 const inMonth = (cy === y && cm === m);
                 if (inMonth)
                     hasCurrentMonth = true;

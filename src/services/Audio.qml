@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Services.Pipewire
 import qs.config
+import "PipewireUtils.js" as PwUtils
 
 Singleton {
     id: root
@@ -71,12 +72,7 @@ Singleton {
     }
 
     function cleanBinaryName(raw) {
-        if (!raw)
-            return "";
-        return String(raw)
-            .replace(/^.*\//, "")
-            .replace(/^\./, "")
-            .replace(/-wrapped$/, "");
+        return PwUtils.cleanBinaryName(raw);
     }
 
     function isVirtualFilterDevice(node) {
@@ -93,44 +89,9 @@ Singleton {
     }
 
     function isIgnoredPlaybackStream(node) {
-        if (!node)
+        if (!node || isVirtualFilterDevice(node))
             return true;
-        if (isVirtualFilterDevice(node))
-            return true;
-        const props = node.properties || {};
-        const role = String(props["media.role"] || "").toLowerCase();
-        if (role === "dsp")
-            return true;
-        if (String(props["stream.monitor"] || "") === "true")
-            return true;
-
-        const name = String(node.name || "").toLowerCase();
-        if (name.startsWith("ee_") || name.startsWith("easyeffects") || name === "cava")
-            return true;
-
-        const appId = String(props["application.id"] || "").toLowerCase();
-        const appName = String(props["application.name"] || "").toLowerCase();
-        const bin = cleanBinaryName(props["application.process.binary"] || "").toLowerCase();
-        const ignored = [
-            "com.github.wwmm.easyeffects",
-            "easyeffects",
-            "easy effects",
-            "pavucontrol",
-            "pwvucontrol",
-            "qpwgraph",
-            "helvum",
-            "wireplumber",
-            "quickshell",
-            "cava",
-            "jamesdsp",
-            "noisetorch"
-        ];
-        for (let i = 0; i < ignored.length; i++) {
-            const ig = ignored[i];
-            if (appId === ig || appName === ig || bin === ig)
-                return true;
-        }
-        return false;
+        return PwUtils.isIgnoredAudioNode(node);
     }
 
     property var _iconCache: ({})

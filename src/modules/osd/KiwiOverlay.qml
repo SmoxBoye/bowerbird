@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
-import Quickshell.Hyprland
 import Quickshell.Wayland
 import qs.config
 import qs.services
@@ -9,7 +8,7 @@ import qs.services
 PanelWindow {
     id: root
 
-    property ShellScreen activeScreen: pickFocusedScreen()
+    property ShellScreen activeScreen: ShellState.pickFocusedScreen()
     property bool shown: false
     property bool grabbingFocus: false
 
@@ -26,20 +25,8 @@ PanelWindow {
     readonly property string monitorName: activeScreen ? activeScreen.name : ""
     readonly property real uiScale: Theme.scaleForScreen(activeScreen, monitorName)
 
-    function pickFocusedScreen() {
-        const focusedName = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
-        const screens = Quickshell.screens;
-        if (focusedName) {
-            for (let i = 0; i < screens.length; i++) {
-                if (screens[i] && screens[i].name === focusedName)
-                    return screens[i];
-            }
-        }
-        return screens.length > 0 ? screens[0] : null;
-    }
-
     function open() {
-        activeScreen = pickFocusedScreen();
+        activeScreen = ShellState.pickFocusedScreen();
         activeRow = 0;
         grabbingFocus = true;
         shown = true;
@@ -53,6 +40,11 @@ PanelWindow {
         releaseFocusGrabTimer.stop();
         grabbingFocus = false;
         ShellState.kiwiOpen = false;
+    }
+
+    function focusRow(idx) {
+        activeRow = idx;
+        keyTarget.forceActiveFocus();
     }
 
     function adjustRow(rowIdx, dir, fine) {
@@ -186,225 +178,6 @@ PanelWindow {
                 root.close();
                 event.accepted = true;
                 return;
-            }
-        }
-    }
-
-    // Reusable Tokyo Night slider row
-    component KiwiSliderRow: Rectangle {
-        id: rowCard
-        required property int rowIndex
-        required property string title
-        required property string subtitle
-        required property string valueLabel
-        required property real ratio
-        required property color accent
-        property bool dimmed: false
-        property bool showToggleBadge: false
-        property bool toggleChecked: false
-
-        signal valueRequested(real newRatio)
-        signal stepRequested(int dir, bool fine)
-        signal toggleBadgeClicked()
-
-        readonly property bool selected: root.activeRow === rowIndex
-
-        Layout.fillWidth: true
-        implicitHeight: rowCol.implicitHeight + Math.round(16 * root.uiScale)
-        radius: Math.round(Theme.radius * root.uiScale)
-        color: selected ? Theme.surface : Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.45)
-        border.width: selected ? 1 : 0
-        border.color: dimmed ? Theme.muted : accent
-        opacity: dimmed ? 0.58 : 1.0
-
-        Behavior on color {
-            ColorAnimation { duration: Theme.animFast }
-        }
-
-        Rectangle {
-            visible: rowCard.selected
-            anchors {
-                left: parent.left
-                top: parent.top
-                bottom: parent.bottom
-                margins: Math.round(5 * root.uiScale)
-            }
-            width: Math.round(3 * root.uiScale)
-            radius: Math.round(2 * root.uiScale)
-            color: rowCard.dimmed ? Theme.muted : rowCard.accent
-        }
-
-        WheelHandler {
-            onWheel: event => {
-                root.activeRow = rowCard.rowIndex;
-                const fine = (event.modifiers & Qt.ShiftModifier) !== 0;
-                const dir = event.angleDelta.y > 0 ? 1 : -1;
-                rowCard.stepRequested(dir, fine);
-            }
-        }
-
-        ColumnLayout {
-            id: rowCol
-            anchors {
-                left: parent.left
-                right: parent.right
-                top: parent.top
-                leftMargin: Math.round(14 * root.uiScale)
-                rightMargin: Math.round(12 * root.uiScale)
-                topMargin: Math.round(8 * root.uiScale)
-            }
-            spacing: Math.round(6 * root.uiScale)
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: Math.round(8 * root.uiScale)
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: Math.round(1 * root.uiScale)
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: rowCard.title
-                        color: Theme.fg
-                        elide: Text.ElideRight
-                        font {
-                            family: Theme.fontFamily
-                            pixelSize: Math.round(Theme.fontSize * root.uiScale)
-                            bold: rowCard.selected
-                        }
-                    }
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: rowCard.subtitle
-                        color: Theme.muted
-                        elide: Text.ElideRight
-                        font {
-                            family: Theme.fontFamily
-                            pixelSize: Math.round(Math.max(10, Theme.fontSizeSmall - 1) * root.uiScale)
-                        }
-                    }
-                }
-
-                // Optional inline toggle pill (used for Flashbang Guard On/Off)
-                Rectangle {
-                    visible: rowCard.showToggleBadge
-                    implicitWidth: badgeText.implicitWidth + Math.round(14 * root.uiScale)
-                    implicitHeight: Math.round(22 * root.uiScale)
-                    radius: Math.round(6 * root.uiScale)
-                    color: rowCard.toggleChecked ? Qt.rgba(Theme.yellow.r, Theme.yellow.g, Theme.yellow.b, 0.2) : Theme.bg
-                    border.width: 1
-                    border.color: rowCard.toggleChecked ? Theme.yellow : Theme.muted
-
-                    Text {
-                        id: badgeText
-                        anchors.centerIn: parent
-                        text: rowCard.toggleChecked ? "󱐋 ON" : "OFF"
-                        color: rowCard.toggleChecked ? Theme.yellow : Theme.muted
-                        font {
-                            family: Theme.fontFamily
-                            pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
-                            bold: true
-                        }
-                    }
-
-                    HoverHandler {
-                        cursorShape: Qt.PointingHandCursor
-                    }
-
-                    TapHandler {
-                        acceptedButtons: Qt.LeftButton
-                        onTapped: {
-                            root.activeRow = rowCard.rowIndex;
-                            rowCard.toggleBadgeClicked();
-                        }
-                    }
-                }
-
-                Text {
-                    Layout.minimumWidth: Math.round(52 * root.uiScale)
-                    horizontalAlignment: Text.AlignRight
-                    text: rowCard.valueLabel
-                    color: rowCard.dimmed ? Theme.muted : Theme.fg
-                    font {
-                        family: Theme.fontFamily
-                        pixelSize: Math.round(Theme.fontSize * root.uiScale)
-                        bold: true
-                    }
-                }
-            }
-
-            Item {
-                id: sliderArea
-                Layout.fillWidth: true
-                implicitHeight: Math.round(18 * root.uiScale)
-
-                Rectangle {
-                    id: track
-                    anchors {
-                        left: parent.left
-                        right: parent.right
-                        verticalCenter: parent.verticalCenter
-                    }
-                    height: Math.round(7 * root.uiScale)
-                    radius: Math.round(4 * root.uiScale)
-                    color: Theme.bg
-
-                    Rectangle {
-                        anchors {
-                            left: parent.left
-                            top: parent.top
-                            bottom: parent.bottom
-                        }
-                        width: Math.round(parent.width * Math.max(0, Math.min(1, rowCard.ratio)))
-                        radius: parent.radius
-                        color: rowCard.dimmed ? Theme.muted : rowCard.accent
-
-                        Behavior on width {
-                            enabled: !dragArea.pressed
-                            NumberAnimation {
-                                duration: 75
-                                easing.type: Easing.OutCubic
-                            }
-                        }
-                    }
-                }
-
-                Rectangle {
-                    anchors.verticalCenter: track.verticalCenter
-                    x: Math.max(0, Math.min(track.width - width,
-                        Math.round(track.width * Math.max(0, Math.min(1, rowCard.ratio)) - width / 2)))
-                    width: Math.round(14 * root.uiScale)
-                    height: Math.round(14 * root.uiScale)
-                    radius: width / 2
-                    color: rowCard.dimmed ? Theme.muted : Theme.fg
-                    border.width: 2
-                    border.color: rowCard.dimmed ? Theme.bg : rowCard.accent
-                }
-
-                MouseArea {
-                    id: dragArea
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-
-                    function updateFromX(mx) {
-                        if (track.width <= 0)
-                            return;
-                        const r = Math.max(0, Math.min(1, mx / track.width));
-                        rowCard.valueRequested(r);
-                    }
-
-                    onPressed: mouse => {
-                        root.activeRow = rowCard.rowIndex;
-                        keyTarget.forceActiveFocus();
-                        updateFromX(mouse.x);
-                    }
-                    onPositionChanged: mouse => {
-                        if (pressed)
-                            updateFromX(mouse.x);
-                    }
-                }
             }
         }
     }
@@ -601,48 +374,60 @@ PanelWindow {
 
             KiwiSliderRow {
                 rowIndex: 0
+                activeRow: root.activeRow
+                uiScale: root.uiScale
                 title: "Max Ceiling"
                 subtitle: "Peak brightness cap for white pages & bright skies"
                 valueLabel: Kiwi.ceilingPercent + "%"
                 ratio: (Kiwi.ceiling - 0.20) / 0.80
                 accent: Theme.green
                 dimmed: !Kiwi.enabled
+                onRowActivated: idx => root.focusRow(idx)
                 onValueRequested: r => Kiwi.setCeiling(0.20 + r * 0.80, false)
                 onStepRequested: (dir, fine) => root.adjustRow(0, dir, fine)
             }
 
             KiwiSliderRow {
                 rowIndex: 1
+                activeRow: root.activeRow
+                uiScale: root.uiScale
                 title: "Light Sensitivity"
                 subtitle: "How early Kiwi fades in as total screen light rises"
                 valueLabel: Kiwi.aggressivenessPercent + "%"
                 ratio: Kiwi.aggressiveness
                 accent: Theme.accent
                 dimmed: !Kiwi.enabled
+                onRowActivated: idx => root.focusRow(idx)
                 onValueRequested: r => Kiwi.setAggressiveness(r)
                 onStepRequested: (dir, fine) => root.adjustRow(1, dir, fine)
             }
 
             KiwiSliderRow {
                 rowIndex: 2
+                activeRow: root.activeRow
+                uiScale: root.uiScale
                 title: "Shadow Protection"
                 subtitle: "Keep dark sidebars & shadows lifted while taming whites"
                 valueLabel: Kiwi.areaSensitivityPercent + "%"
                 ratio: Kiwi.areaSensitivity
                 accent: Theme.blue
                 dimmed: !Kiwi.enabled
+                onRowActivated: idx => root.focusRow(idx)
                 onValueRequested: r => Kiwi.setAreaSensitivity(r)
                 onStepRequested: (dir, fine) => root.adjustRow(2, dir, fine)
             }
 
             KiwiSliderRow {
                 rowIndex: 3
+                activeRow: root.activeRow
+                uiScale: root.uiScale
                 title: "Micro-Contrast"
                 subtitle: "Keep dark text strokes & snow/cloud detail sharp"
                 valueLabel: Kiwi.microContrastPercent + "%"
                 ratio: Kiwi.microContrast
                 accent: Theme.blue
                 dimmed: !Kiwi.enabled
+                onRowActivated: idx => root.focusRow(idx)
                 onValueRequested: r => Kiwi.setMicroContrast(r)
                 onStepRequested: (dir, fine) => root.adjustRow(3, dir, fine)
             }
@@ -662,6 +447,8 @@ PanelWindow {
 
             KiwiSliderRow {
                 rowIndex: 4
+                activeRow: root.activeRow
+                uiScale: root.uiScale
                 title: "Flash Clamp Strength"
                 subtitle: "Frame-1 clamp on white page loads & in-game explosions"
                 valueLabel: Kiwi.flashEnabled ? (Kiwi.flashStrengthPercent + "%") : "OFF"
@@ -670,6 +457,7 @@ PanelWindow {
                 dimmed: !Kiwi.enabled || !Kiwi.flashEnabled
                 showToggleBadge: true
                 toggleChecked: Kiwi.flashEnabled
+                onRowActivated: idx => root.focusRow(idx)
                 onToggleBadgeClicked: Kiwi.toggleFlash(false)
                 onValueRequested: r => Kiwi.setFlashStrength(r)
                 onStepRequested: (dir, fine) => root.adjustRow(4, dir, fine)
@@ -677,12 +465,15 @@ PanelWindow {
 
             KiwiSliderRow {
                 rowIndex: 5
+                activeRow: root.activeRow
+                uiScale: root.uiScale
                 title: "Flash Release"
                 subtitle: "How gently brightness recovers after a sudden spike"
                 valueLabel: (Kiwi.flashReleaseMs / 1000).toFixed(2) + "s"
                 ratio: (Kiwi.flashReleaseMs - 200) / 3800
                 accent: Theme.yellow
                 dimmed: !Kiwi.enabled || !Kiwi.flashEnabled
+                onRowActivated: idx => root.focusRow(idx)
                 onValueRequested: r => Kiwi.setFlashReleaseMs(200 + r * 3800)
                 onStepRequested: (dir, fine) => root.adjustRow(5, dir, fine)
             }

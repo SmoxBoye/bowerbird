@@ -12,14 +12,6 @@ RowLayout {
 
     spacing: Math.round(Theme.spacing * uiScale)
 
-    function isoWeekNumber(date) {
-        const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
-        const dayNum = d.getUTCDay() || 7;
-        d.setUTCDate(d.getUTCDate() + 4 - dayNum);
-        const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-        return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
-    }
-
     SystemClock {
         id: clock
         precision: Config.bar.showClockSeconds ? SystemClock.Seconds : SystemClock.Minutes
@@ -231,7 +223,7 @@ RowLayout {
             // Clock & ISO week
             Text {
                 anchors.verticalCenter: parent.verticalCenter
-                text: (Config.bar.showWeekNumber ? (Config.bar.weekPrefix + root.isoWeekNumber(clock.date) + "  ") : "")
+                text: (Config.bar.showWeekNumber ? (Config.bar.weekPrefix + ShellState.isoWeekNumber(clock.date) + "  ") : "")
                     + Qt.formatDateTime(clock.date, Config.bar.clockFormat)
                 color: clockPill.highlighted
                     ? Theme.bg

@@ -2,6 +2,7 @@ pragma Singleton
 
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 
 Singleton {
     id: root
@@ -93,6 +94,28 @@ Singleton {
         const next = !menuOpen;
         closeOverlays();
         menuOpen = next;
+    }
+
+    function pickFocusedScreen() {
+        const focusedName = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        const screens = Quickshell.screens;
+        if (focusedName) {
+            for (let i = 0; i < screens.length; i++) {
+                if (screens[i] && screens[i].name === focusedName)
+                    return screens[i];
+            }
+        }
+        return screens.length > 0 ? screens[0] : null;
+    }
+
+    function isoWeekNumber(dateOrYear, month, day) {
+        const d = (typeof dateOrYear === "number")
+            ? new Date(Date.UTC(dateOrYear, month, day))
+            : new Date(Date.UTC(dateOrYear.getFullYear(), dateOrYear.getMonth(), dateOrYear.getDate()));
+        const dayNum = d.getUTCDay() || 7;
+        d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+        const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+        return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
     }
 
     function closeOverlays() {

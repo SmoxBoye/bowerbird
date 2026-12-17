@@ -1,0 +1,377 @@
+import QtQuick
+import Quickshell
+import qs.config
+import qs.services
+
+QtObject {
+    id: root
+
+    readonly property var items: [
+        {
+            kind: "action",
+            id: "action-audio",
+            title: "Volume & Audio",
+            subtitle: "Adjust device & app volumes or route audio",
+            glyph: "󰕾",
+            accentColor: Theme.accent,
+            destructive: false,
+            keywords: "volume audio sound mic headset speaker device mute slider mixer"
+        },
+        {
+            kind: "action",
+            id: "action-notifications",
+            title: "Sidebar & Notifications",
+            subtitle: Notifications.totalCount > 0
+                ? (Notifications.totalCount + " notifications" + (Notifications.dnd ? " · DND on" : "") + (Notifications.privacyBlurActive ? " · Privacy blur" : ""))
+                : "Notifications, privacy, stats & calendar",
+            glyph: Notifications.dnd ? "󰂛" : "󰂚",
+            accentColor: Notifications.dnd ? Theme.yellow : Theme.accent,
+            destructive: false,
+            keywords: "sidebar notifications center calendar privacy stats history alerts messages swaync drawer"
+        },
+        {
+            kind: "action",
+            id: "action-dnd-toggle",
+            title: Notifications.dnd ? "Disable Do Not Disturb" : "Enable Do Not Disturb",
+            subtitle: Notifications.dnd
+                ? "Resume notification popups"
+                : "Silence notification popups while keeping history",
+            glyph: Notifications.dnd ? "󰂚" : "󰂛",
+            accentColor: Theme.yellow,
+            destructive: false,
+            keywords: "dnd do not disturb silence mute notifications quiet"
+        },
+        {
+            kind: "action",
+            id: "action-notif-blur-toggle",
+            title: Notifications.manualPrivacyBlur ? "Disable Manual Notification Blur" : "Enable Notification Privacy Blur",
+            subtitle: Notifications.streamDetected
+                ? "Auto-blurred while streaming (" + Notifications.privacyBlurReason + ")"
+                : (Notifications.manualPrivacyBlur
+                    ? "Return to automatic streaming-only blur"
+                    : "Manually blur all notification previews for privacy"),
+            glyph: "󰗹",
+            accentColor: Theme.red,
+            destructive: false,
+            keywords: "privacy blur stream streaming screen share hide notifications censor"
+        },
+        {
+            kind: "action",
+            id: "action-stream-shield-toggle",
+            title: StreamShield.manualArmed ? "Stream Shield: Switch to Auto" : "Stream Shield: Arm Now",
+            subtitle: StreamShield.shieldedCount > 0
+                ? ("Hiding " + StreamShield.shieldedCount + " window(s) via no_screen_share · " + StreamShield.targetMonitorsSummary)
+                : ("Auto-hide X.com & protected tabs on " + StreamShield.targetMonitorsSummary),
+            glyph: "󰗹",
+            accentColor: Theme.accent,
+            destructive: false,
+            keywords: "stream shield twitter x.com firefox noscreenshare no_screen_share privacy hide window obs"
+        },
+        {
+            kind: "action",
+            id: "action-notif-clear",
+            title: "Clear All Notifications",
+            subtitle: Notifications.totalCount > 0
+                ? ("Dismiss " + Notifications.totalCount + " stored notification" + (Notifications.totalCount === 1 ? "" : "s"))
+                : "No notifications to clear",
+            glyph: "󰎟",
+            accentColor: Theme.muted,
+            destructive: false,
+            keywords: "clear dismiss notifications history empty"
+        },
+        {
+            kind: "action",
+            id: "action-yaku-sheet",
+            title: "Riichi Yaku Cheat Sheet",
+            subtitle: "View all Riichi Mahjong yaku, tile examples, open-hand filter & score chart",
+            glyph: "麻",
+            accentColor: Theme.green,
+            destructive: false,
+            keywords: "riichi mahjong yaku cheat sheet all list reference score table"
+        },
+        {
+            kind: "action",
+            id: "action-kiwi",
+            title: "Kiwi Highlight Guard",
+            subtitle: "Tune highlight ceiling, floater dampening & flashbang guard",
+            glyph: "󰃟",
+            accentColor: Theme.green,
+            destructive: false,
+            keywords: "kiwi brightness glare highlight dim shader flashbang floater eye light sensitivity"
+        },
+        {
+            kind: "action",
+            id: "action-kiwi-toggle",
+            title: Kiwi.enabled ? "Disable Kiwi" : "Enable Kiwi",
+            subtitle: Kiwi.enabled
+                ? "Fade out adaptive highlight & flashbang guard"
+                : "Fade in adaptive highlight & flashbang guard (" + Kiwi.presetLabel + ")",
+            glyph: Kiwi.enabled ? "󰃞" : "󰃟",
+            accentColor: Kiwi.enabled ? Theme.muted : Theme.green,
+            destructive: false,
+            keywords: "kiwi toggle brightness glare highlight dim shader flashbang floater"
+        },
+        {
+            kind: "action",
+            id: "action-input-method",
+            title: KeyboardLayout.isJapanese ? "Switch to Swedish (SE)" : "Switch to Japanese (あ)",
+            subtitle: KeyboardLayout.isJapanese
+                ? "Deactivate Mozc and return to Swedish layout"
+                : "Activate Japanese kana/kanji input (Mozc)",
+            glyph: KeyboardLayout.isJapanese ? "󰌌" : "あ",
+            accentColor: Theme.accent,
+            destructive: false,
+            keywords: "japanese swedish language keyboard layout ime mozc kana kanji jp se あ 日本語"
+        },
+        {
+            kind: "action",
+            id: "action-lock",
+            title: "Lock",
+            subtitle: "Lock the screen",
+            glyph: "󰌾",
+            accentColor: Theme.blue,
+            destructive: false,
+            keywords: "lock screen hyprlock"
+        },
+        {
+            kind: "action",
+            id: "action-suspend",
+            title: "Suspend",
+            subtitle: "Put system to sleep",
+            glyph: "󰤄",
+            accentColor: Theme.blue,
+            destructive: false,
+            keywords: "suspend sleep hibernate"
+        },
+        {
+            kind: "action",
+            id: "action-compact",
+            title: "Compact Workspaces",
+            subtitle: "Renumber workspaces on focused monitor",
+            glyph: "󱂬",
+            accentColor: Theme.accent,
+            destructive: false,
+            keywords: "compact workspaces tidy renumber bowerbird"
+        },
+        {
+            kind: "action",
+            id: "action-reload",
+            title: "Reload Config",
+            subtitle: "Reload Bowerbird config.json",
+            glyph: "󰑓",
+            accentColor: Theme.accent,
+            destructive: false,
+            keywords: "reload config refresh theme bowerbird"
+        },
+        {
+            kind: "action",
+            id: "action-bedtime-toggle",
+            title: Bedtime.dismissedTonight ? "Re-enable Bedtime" : "Dismiss Bedtime Tonight",
+            subtitle: Bedtime.dismissedTonight
+                ? "Turn bedtime reminders back on tonight"
+                : "Silence bedtime reminders until tomorrow night",
+            glyph: Bedtime.dismissedTonight ? "󰒲" : "󰒳",
+            accentColor: Theme.yellow,
+            destructive: false,
+            keywords: "bedtime sleep dismiss skip off night reminder disable enable"
+        },
+        {
+            kind: "action",
+            id: "action-bedtime-snooze",
+            title: "Snooze Bedtime (" + Config.bedtime.snoozeMinutes + "m)",
+            subtitle: "Pause bedtime reminders briefly",
+            glyph: "󰔟",
+            accentColor: Theme.yellow,
+            destructive: false,
+            keywords: "bedtime snooze sleep later pause reminder"
+        },
+        {
+            kind: "action",
+            id: "action-logout",
+            title: "Logout",
+            subtitle: "Exit Hyprland session",
+            glyph: "󰍃",
+            accentColor: Theme.yellow,
+            destructive: true,
+            keywords: "logout sign out exit hyprland"
+        },
+        {
+            kind: "action",
+            id: "action-reboot",
+            title: "Reboot",
+            subtitle: "Restart the computer",
+            glyph: "󰜉",
+            accentColor: Theme.yellow,
+            destructive: true,
+            keywords: "reboot restart"
+        },
+        {
+            kind: "action",
+            id: "action-reboot-windows",
+            title: "Reboot to Windows",
+            subtitle: "Restart into Windows once",
+            glyph: "󰖳",
+            accentColor: Theme.blue,
+            destructive: true,
+            keywords: "windows reboot restart dualboot win os"
+        },
+        {
+            kind: "action",
+            id: "action-shutdown",
+            title: "Shutdown",
+            subtitle: "Power off the computer",
+            glyph: "󰐥",
+            accentColor: Theme.red,
+            destructive: true,
+            keywords: "shutdown poweroff halt turn off"
+        }
+    ]
+
+    function toCmd(list) {
+        const out = [];
+        for (let i = 0; i < list.length; i++)
+            out.push(list[i]);
+        return out;
+    }
+
+    function makeScopeUnit(tag) {
+        const clean = (tag || "app")
+            .replace(/\.desktop$/i, "")
+            .replace(/[^a-zA-Z0-9._-]/g, "_")
+            .replace(/^[._-]+/, "")
+            .slice(0, 40) || "app";
+        const suffix = (Date.now() % 1000000).toString(36) + Math.floor(Math.random() * 1296).toString(36);
+        return "app-bowerbird-" + clean + "-" + suffix + ".scope";
+    }
+
+    function launchDetached(cmd, tag, workingDir) {
+        if (!cmd || cmd.length === 0)
+            return;
+        const unit = makeScopeUnit(tag);
+        const wd = workingDir || "";
+        // Isolate launched apps and commands in their own transient systemd
+        // user scope under app.slice so each app gets clean cgroup accounting
+        // and survives bowerbird.service stopping or restarting.
+        const script =
+            "unit=\"$1\"; wd=\"$2\"; shift 2; " +
+            "if command -v systemd-run >/dev/null 2>&1 && [ -S \"${XDG_RUNTIME_DIR:-}/bus\" ]; then " +
+                "if [ -n \"$wd\" ] && [ -d \"$wd\" ]; then " +
+                    "exec systemd-run --user --scope --slice=app.slice --unit=\"$unit\" --working-directory=\"$wd\" --quiet -- \"$@\"; " +
+                "else " +
+                    "exec systemd-run --user --scope --slice=app.slice --unit=\"$unit\" --quiet -- \"$@\"; " +
+                "fi; " +
+            "else " +
+                "if [ -n \"$wd\" ] && [ -d \"$wd\" ]; then cd \"$wd\"; fi; " +
+                "exec \"$@\"; " +
+            "fi";
+        Quickshell.execDetached(["sh", "-c", script, "bowerbird-launch", unit, wd].concat(cmd));
+    }
+
+    function execute(item, closeFn) {
+        if (!item)
+            return;
+
+        if (item.kind === "calc" || item.kind === "yaku") {
+            Quickshell.clipboardText = item.copyValue;
+            closeFn();
+            return;
+        }
+
+        if (item.kind === "shell") {
+            launchDetached(["sh", "-c", item.shellCmd], "shell", "");
+            closeFn();
+            return;
+        }
+
+        if (item.kind === "app" && item.entry) {
+            LauncherHistory.recordUse(item.id);
+            const cmd = toCmd(item.entry.command || []);
+            if (!item.entry.runInTerminal && cmd.length > 0)
+                launchDetached(cmd, item.entry.id || item.entry.name, item.entry.workingDirectory);
+            else
+                item.entry.execute();
+            closeFn();
+            return;
+        }
+
+        if (item.kind === "action") {
+            LauncherHistory.recordUse(item.id);
+            switch (item.id) {
+            case "action-audio":
+                closeFn();
+                Qt.callLater(() => ShellState.openAudio());
+                return;
+            case "action-notifications":
+                closeFn();
+                Qt.callLater(() => ShellState.openNotifications());
+                return;
+            case "action-dnd-toggle":
+                Notifications.toggleDnd();
+                closeFn();
+                return;
+            case "action-notif-blur-toggle":
+                Notifications.toggleManualBlur();
+                closeFn();
+                return;
+            case "action-stream-shield-toggle":
+                StreamShield.toggleManualArmed();
+                closeFn();
+                return;
+            case "action-notif-clear":
+                Notifications.clearAll();
+                closeFn();
+                return;
+            case "action-kiwi":
+                closeFn();
+                Qt.callLater(() => ShellState.openKiwi());
+                return;
+            case "action-yaku-sheet":
+                closeFn();
+                Qt.callLater(() => ShellState.openYakuSheet());
+                return;
+            case "action-kiwi-toggle":
+                Kiwi.toggle(true);
+                closeFn();
+                return;
+            case "action-input-method":
+                KeyboardLayout.toggle();
+                closeFn();
+                return;
+            case "action-lock":
+                launchDetached(toCmd(Config.launcher.lockCommand), "lock", "");
+                break;
+            case "action-suspend":
+                launchDetached(toCmd(Config.launcher.suspendCommand), "suspend", "");
+                break;
+            case "action-compact":
+                Workspaces.compactMonitor("");
+                break;
+            case "action-reload":
+                Config.reload();
+                break;
+            case "action-bedtime-toggle":
+                if (Bedtime.dismissedTonight)
+                    Bedtime.reenableTonight();
+                else
+                    Bedtime.dismissTonight();
+                break;
+            case "action-bedtime-snooze":
+                Bedtime.snooze();
+                break;
+            case "action-logout":
+                Workspaces.exitHyprland();
+                break;
+            case "action-reboot":
+                launchDetached(toCmd(Config.launcher.rebootCommand), "reboot", "");
+                break;
+            case "action-reboot-windows":
+                launchDetached(toCmd(Config.launcher.rebootWindowsCommand), "reboot-windows", "");
+                break;
+            case "action-shutdown":
+                launchDetached(toCmd(Config.launcher.shutdownCommand), "shutdown", "");
+                break;
+            }
+            closeFn();
+        }
+    }
+}
