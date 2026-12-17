@@ -113,9 +113,21 @@ Rectangle {
 
         Text {
             visible: root.isSelected
-            text: (root.item.kind === "calc" || root.item.kind === "yaku")
-                ? "󰆏"
-                : (root.item.destructive ? "󰀪" : "󰌑")
+            text: {
+                if (root.item.destructive)
+                    return "󰀪";
+                if (root.item.kind === "calc" || root.item.kind === "yaku")
+                    return "󰆏";
+                if (root.item.kind === "provider") {
+                    if (root.item.actionType === "copy")
+                        return "󰆏";
+                    if (root.item.actionType === "open")
+                        return "󰏌";
+                    if (root.item.actionType === "query")
+                        return "󰁔";
+                }
+                return "󰌑";
+            }
             color: root.item.destructive ? root.item.accentColor : Theme.muted
             font {
                 family: Theme.fontFamily

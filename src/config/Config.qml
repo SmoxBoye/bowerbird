@@ -128,6 +128,7 @@ Singleton {
                 property list<string> rebootCommand: ["hyprshutdown", "-t", "Restarting...", "--post-cmd", "systemctl reboot"]
                 property list<string> rebootWindowsCommand: ["hyprshutdown", "-t", "Rebooting into Windows...", "--post-cmd", "reboot-windows"]
                 property list<string> shutdownCommand: ["hyprshutdown", "-t", "Shutting down...", "--post-cmd", "systemctl poweroff"]
+                property var providers: []
             }
 
             property JsonObject bedtime: JsonObject {

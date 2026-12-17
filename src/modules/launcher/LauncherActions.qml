@@ -1,9 +1,10 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import qs.config
 import qs.services
 
-QtObject {
+Scope {
     id: root
 
     readonly property var items: [
@@ -267,9 +268,121 @@ QtObject {
         Quickshell.execDetached(["sh", "-c", script, "bowerbird-launch", unit, wd].concat(cmd));
     }
 
-    function execute(item, closeFn) {
+    Component {
+        id: refreshExecComponent
+
+        Process {
+            id: execProc
+            property var onDoneCallback: null
+            onExited: {
+                if (onDoneCallback)
+                    onDoneCallback();
+                execProc.destroy();
+            }
+        }
+    }
+
+    function _runWithRefresh(cmd, workingDir, doneFn) {
+        if (!cmd || cmd.length === 0) {
+            if (doneFn)
+                doneFn();
+            return;
+        }
+        const argv = (workingDir && workingDir.length > 0)
+            ? ["sh", "-c", "cd \"$1\" && shift && exec \"$@\"", "bowerbird-exec", workingDir].concat(cmd)
+            : cmd;
+        const p = refreshExecComponent.createObject(root, {
+            command: argv,
+            onDoneCallback: doneFn
+        });
+        if (p)
+            p.running = true;
+        else if (doneFn)
+            doneFn();
+    }
+
+    function _runBuiltInAction(actionId, closeFn) {
+        switch (actionId) {
+        case "action-audio":
+            closeFn();
+            Qt.callLater(() => ShellState.openAudio());
+            return true;
+        case "action-notifications":
+            closeFn();
+            Qt.callLater(() => ShellState.openNotifications());
+            return true;
+        case "action-dnd-toggle":
+            Notifications.toggleDnd();
+            return false;
+        case "action-notif-blur-toggle":
+            Notifications.toggleManualBlur();
+            return false;
+        case "action-stream-shield-toggle":
+            StreamShield.toggleManualArmed();
+            return false;
+        case "action-notif-clear":
+            Notifications.clearAll();
+            return false;
+        case "action-kiwi":
+            closeFn();
+            Qt.callLater(() => ShellState.openKiwi());
+            return true;
+        case "action-yaku-sheet":
+            closeFn();
+            Qt.callLater(() => ShellState.openYakuSheet());
+            return true;
+        case "action-kiwi-toggle":
+            Kiwi.toggle(true);
+            return false;
+        case "action-input-method":
+            KeyboardLayout.toggle();
+            return false;
+        case "action-lock":
+            launchDetached(toCmd(Config.launcher.lockCommand), "lock", "");
+            return false;
+        case "action-suspend":
+            launchDetached(toCmd(Config.launcher.suspendCommand), "suspend", "");
+            return false;
+        case "action-compact":
+            Workspaces.compactMonitor("");
+            return false;
+        case "action-reload":
+            Config.reload();
+            return false;
+        case "action-bedtime-toggle":
+            if (Bedtime.dismissedTonight)
+                Bedtime.reenableTonight();
+            else
+                Bedtime.dismissTonight();
+            return false;
+        case "action-bedtime-snooze":
+            Bedtime.snooze();
+            return false;
+        case "action-logout":
+            Workspaces.exitHyprland();
+            return false;
+        case "action-reboot":
+            launchDetached(toCmd(Config.launcher.rebootCommand), "reboot", "");
+            return false;
+        case "action-reboot-windows":
+            launchDetached(toCmd(Config.launcher.rebootWindowsCommand), "reboot-windows", "");
+            return false;
+        case "action-shutdown":
+            launchDetached(toCmd(Config.launcher.shutdownCommand), "shutdown", "");
+            return false;
+        }
+        return false;
+    }
+
+    function execute(item, callbacks) {
         if (!item)
             return;
+
+        const closeFn = (typeof callbacks === "function")
+            ? callbacks
+            : (callbacks && callbacks.close ? callbacks.close : () => {});
+        const setQueryFn = (callbacks && callbacks.setQuery) ? callbacks.setQuery : null;
+        const refreshProviderFn = (callbacks && callbacks.refreshProvider) ? callbacks.refreshProvider : null;
 
         if (item.kind === "calc" || item.kind === "yaku") {
             Quickshell.clipboardText = item.copyValue;
@@ -296,82 +409,69 @@ QtObject {
 
         if (item.kind === "action") {
             LauncherHistory.recordUse(item.id);
-            switch (item.id) {
-            case "action-audio":
+            const alreadyClosed = _runBuiltInAction(item.id, closeFn);
+            if (!alreadyClosed)
                 closeFn();
-                Qt.callLater(() => ShellState.openAudio());
+            return;
+        }
+
+        if (item.kind === "provider") {
+            if (item.frecencyEnabled && item.id)
+                LauncherHistory.recordUse(item.id);
+
+            const act = item.providerAction;
+            if (!act) {
+                if (!item.keepOpen)
+                    closeFn();
                 return;
-            case "action-notifications":
-                closeFn();
-                Qt.callLater(() => ShellState.openNotifications());
-                return;
-            case "action-dnd-toggle":
-                Notifications.toggleDnd();
-                closeFn();
-                return;
-            case "action-notif-blur-toggle":
-                Notifications.toggleManualBlur();
-                closeFn();
-                return;
-            case "action-stream-shield-toggle":
-                StreamShield.toggleManualArmed();
-                closeFn();
-                return;
-            case "action-notif-clear":
-                Notifications.clearAll();
-                closeFn();
-                return;
-            case "action-kiwi":
-                closeFn();
-                Qt.callLater(() => ShellState.openKiwi());
-                return;
-            case "action-yaku-sheet":
-                closeFn();
-                Qt.callLater(() => ShellState.openYakuSheet());
-                return;
-            case "action-kiwi-toggle":
-                Kiwi.toggle(true);
-                closeFn();
-                return;
-            case "action-input-method":
-                KeyboardLayout.toggle();
-                closeFn();
-                return;
-            case "action-lock":
-                launchDetached(toCmd(Config.launcher.lockCommand), "lock", "");
-                break;
-            case "action-suspend":
-                launchDetached(toCmd(Config.launcher.suspendCommand), "suspend", "");
-                break;
-            case "action-compact":
-                Workspaces.compactMonitor("");
-                break;
-            case "action-reload":
-                Config.reload();
-                break;
-            case "action-bedtime-toggle":
-                if (Bedtime.dismissedTonight)
-                    Bedtime.reenableTonight();
-                else
-                    Bedtime.dismissTonight();
-                break;
-            case "action-bedtime-snooze":
-                Bedtime.snooze();
-                break;
-            case "action-logout":
-                Workspaces.exitHyprland();
-                break;
-            case "action-reboot":
-                launchDetached(toCmd(Config.launcher.rebootCommand), "reboot", "");
-                break;
-            case "action-reboot-windows":
-                launchDetached(toCmd(Config.launcher.rebootWindowsCommand), "reboot-windows", "");
-                break;
-            case "action-shutdown":
-                launchDetached(toCmd(Config.launcher.shutdownCommand), "shutdown", "");
-                break;
             }
-            closeFn();
+
+            if (act.type === "query") {
+                if (setQueryFn)
+                    setQueryFn(act.text || "");
+                return;
+            }
+
+            if (act.type === "copy") {
+                Quickshell.clipboardText = act.text || "";
+                if (!item.keepOpen)
+                    closeFn();
+                if (item.refreshAfter && refreshProviderFn)
+                    refreshProviderFn(item.providerId);
+                return;
+            }
+
+            if (act.type === "open") {
+                if (act.url)
+                    launchDetached(["xdg-open", act.url], item.providerId || "open", "");
+                if (!item.keepOpen)
+                    closeFn();
+                if (item.refreshAfter && refreshProviderFn)
+                    refreshProviderFn(item.providerId);
+                return;
+            }
+
+            if (act.type === "action") {
+                const alreadyClosed = _runBuiltInAction(act.actionId, closeFn);
+                if (!alreadyClosed && !item.keepOpen)
+                    closeFn();
+                if (item.refreshAfter && refreshProviderFn)
+                    refreshProviderFn(item.providerId);
+                return;
+            }
+
+            // Default: exec
+            if (act.command && act.command.length > 0) {
+                if (item.refreshAfter && refreshProviderFn) {
+                    const pid = item.providerId;
+                    _runWithRefresh(act.command, act.workingDir || "", () => refreshProviderFn(pid));
+                } else {
+                    launchDetached(act.command, item.providerId || "provider", act.workingDir || "");
+                }
+            }
+
+            if (!item.keepOpen)
+                closeFn();
         }
     }
 }

@@ -28,6 +28,10 @@ PanelWindow {
         id: launcherActions
     }
 
+    LauncherProviders {
+        id: launcherProviders
+    }
+
     function open() {
         activeScreen = ShellState.pickFocusedScreen();
         openTimestamp = Date.now();
@@ -35,6 +39,7 @@ PanelWindow {
         queryText = "";
         selectedIndex = 0;
         cancelConfirm();
+        launcherProviders.onLauncherOpened();
         // Briefly take Exclusive focus on map so typing works immediately even
         // if the cursor is elsewhere, then relax to OnDemand so focusing/pasting
         // on another monitor works normally while open.
@@ -83,6 +88,10 @@ PanelWindow {
     }
     color: "transparent"
 
+    readonly property var matchedProviderHit: launcherProviders.matchPrefix(queryText)
+    readonly property var activeProvider: matchedProviderHit ? matchedProviderHit.provider : null
+    readonly property bool streamPrivacyActive: Notifications.privacyBlurActive || StreamShield.active
+
     readonly property string activeMode: {
         if (queryText.startsWith("="))
             return "calc";
@@ -92,12 +101,16 @@ PanelWindow {
             return "shell";
         if (/^(mj\s|yaku(\s|$))/i.test(queryText))
             return "yaku";
+        if (matchedProviderHit)
+            return "provider";
         return "all";
     }
 
     readonly property string strippedQuery: {
         if (activeMode === "yaku")
             return queryText.replace(/^(mj|yaku)\s*/i, "").trim();
+        if (activeMode === "provider")
+            return matchedProviderHit ? matchedProviderHit.strippedQuery : "";
         if (activeMode !== "all")
             return queryText.slice(1).trim();
         return queryText.trim();
@@ -184,11 +197,24 @@ PanelWindow {
         if (!shown)
             return [];
         const _historyRev = LauncherHistory.revision;
+        const _provRev = launcherProviders.revision;
         const now = openTimestamp > 0 ? openTimestamp : Date.now();
         const mode = activeMode;
         const q = strippedQuery;
         const maxItems = Math.max(1, Config.launcher.maxResults);
         const list = [];
+
+        // 0. Active config-driven provider (prefix match)
+        if (mode === "provider" && activeProvider) {
+            return launcherProviders.itemsForProvider(
+                activeProvider,
+                q,
+                now,
+                maxItems,
+                scoreMatch,
+                streamPrivacyActive
+            );
+        }
 
         // 1. Calculator
         if (mode === "calc" || (mode === "all" && q.length > 0)) {
@@ -261,6 +287,13 @@ PanelWindow {
             const uHits = Riichi.search(q, false, 4);
             for (let ui = 0; ui < uHits.length; ui++)
                 list.push(makeYakuResult(uHits[ui]));
+        }
+
+        // 2d. Unified custom providers (includeInUnified: true)
+        if (mode === "all" && q.length > 0) {
+            const provHits = launcherProviders.unifiedItems(q, now, scoreMatch, streamPrivacyActive);
+            for (let pi = 0; pi < provHits.length; pi++)
+                list.push(provHits[pi]);
         }
 
         // 3. Built-in Actions (: prefix or unified search)
@@ -338,6 +371,23 @@ PanelWindow {
     onQueryTextChanged: {
         selectedIndex = 0;
         cancelConfirm();
+        if (shown)
+            launcherProviders.onQueryUpdated(queryText);
+    }
+
+    onResultsChanged: {
+        if (results.length === 0)
+            selectedIndex = 0;
+        else if (selectedIndex >= results.length)
+            selectedIndex = results.length - 1;
+    }
+
+    function setQuery(nextText) {
+        const clean = String(nextText || "");
+        cancelConfirm();
+        searchInput.text = clean;
+        searchInput.cursorPosition = clean.length;
+        searchInput.forceActiveFocus();
     }
 
     function close() {
@@ -364,7 +414,11 @@ PanelWindow {
     }
 
     function runItem(item) {
-        launcherActions.execute(item, () => root.close());
+        launcherActions.execute(item, {
+            close: () => root.close(),
+            setQuery: next => root.setQuery(next),
+            refreshProvider: pid => launcherProviders.refreshProvider(pid, root.queryText)
+        });
     }
 
     function activateItem(item) {
@@ -500,6 +554,8 @@ PanelWindow {
                                 return "󰆍";
                             if (root.activeMode === "yaku")
                                 return "麻";
+                            if (root.activeMode === "provider" && root.activeProvider)
+                                return root.activeProvider.glyph;
                             return "󰍉";
                         }
                         color: {
@@ -511,6 +567,8 @@ PanelWindow {
                                 return Theme.accent;
                             if (root.activeMode === "yaku")
                                 return Theme.green;
+                            if (root.activeMode === "provider" && root.activeProvider)
+                                return root.activeProvider.accentColor;
                             return Theme.accent;
                         }
                         font {
@@ -548,6 +606,11 @@ PanelWindow {
                             } else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_K) {
                                 root.moveSelection(-1);
                                 event.accepted = true;
+                            } else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_R) {
+                                if (root.activeMode === "provider" && root.activeProvider && root.activeProvider.type === "command") {
+                                    launcherProviders.refreshProvider(root.activeProvider.id, root.queryText);
+                                    event.accepted = true;
+                                }
                             }
                         }
 
@@ -607,12 +670,17 @@ PanelWindow {
                             id: modeBadge
                             anchors.centerIn: parent
                             text: {
+                                const _rev = launcherProviders.revision;
                                 if (root.activeMode === "calc")
                                     return "CALC";
                                 if (root.activeMode === "actions")
                                     return "CMD";
                                 if (root.activeMode === "yaku")
                                     return "YAKU";
+                                if (root.activeMode === "provider" && root.activeProvider) {
+                                    const loading = launcherProviders.isProviderLoading(root.activeProvider.id);
+                                    return root.activeProvider.badge + (loading ? " …" : "");
+                                }
                                 return "RUN";
                             }
                             color: {
@@ -620,6 +688,8 @@ PanelWindow {
                                     return Theme.green;
                                 if (root.activeMode === "actions")
                                     return Theme.yellow;
+                                if (root.activeMode === "provider" && root.activeProvider)
+                                    return root.activeProvider.accentColor;
                                 return Theme.accent;
                             }
                             font {
@@ -656,19 +726,41 @@ PanelWindow {
                 }
 
                 Text {
+                    readonly property string providerErr: (root.activeMode === "provider" && root.activeProvider)
+                        ? launcherProviders.providerError(root.activeProvider.id)
+                        : ""
+                    readonly property bool providerLoading: (root.activeMode === "provider" && root.activeProvider)
+                        ? launcherProviders.isProviderLoading(root.activeProvider.id)
+                        : false
+
                     visible: root.results.length === 0
                     Layout.fillWidth: true
                     Layout.topMargin: Math.round(12 * root.uiScale)
                     Layout.bottomMargin: Math.round(12 * root.uiScale)
                     horizontalAlignment: Text.AlignHCenter
-                    text: root.activeMode === "calc"
-                        ? "Type an expression, e.g. 2+2*5 or sqrt(144)"
-                        : (root.activeMode === "shell"
-                            ? "Type a shell command to run"
-                            : (root.activeMode === "yaku"
-                                ? "Try: flush, 2 han open, yakuman, furiten, or 3 han 40 fu"
-                                : "No matches"))
-                    color: Theme.muted
+                    elide: Text.ElideRight
+                    text: {
+                        const _rev = launcherProviders.revision;
+                        if (root.activeMode === "calc")
+                            return "Type an expression, e.g. 2+2*5 or sqrt(144)";
+                        if (root.activeMode === "shell")
+                            return "Type a shell command to run";
+                        if (root.activeMode === "yaku")
+                            return "Try: flush, 2 han open, yakuman, furiten, or 3 han 40 fu";
+                        if (root.activeMode === "provider" && root.activeProvider) {
+                            if (providerErr)
+                                return "Provider error: " + providerErr;
+                            if (providerLoading)
+                                return "Loading " + root.activeProvider.badge.toLowerCase() + "...";
+                            if (root.activeProvider.minQueryLength > 0 && root.strippedQuery.length < root.activeProvider.minQueryLength)
+                                return root.activeProvider.placeholder;
+                            if (root.strippedQuery.length === 0)
+                                return root.activeProvider.placeholder;
+                            return "No matches";
+                        }
+                        return "No matches";
+                    }
+                    color: providerErr ? Theme.red : Theme.muted
                     font {
                         family: Theme.fontFamily
                         pixelSize: Math.round(Theme.fontSize * root.uiScale)
@@ -680,6 +772,16 @@ PanelWindow {
             LauncherYakuPreview {
                 visible: root.selectedResult !== null
                     && root.selectedResult.kind === "yaku"
+                    && root.pendingAction === null
+                selectedItem: root.selectedResult
+                uiScale: root.uiScale
+            }
+
+            // Generic detail preview card when a custom provider item defines preview metadata
+            LauncherDetailPreview {
+                visible: root.selectedResult !== null
+                    && root.selectedResult.kind === "provider"
+                    && !!root.selectedResult.preview
                     && root.pendingAction === null
                 selectedItem: root.selectedResult
                 uiScale: root.uiScale
@@ -704,7 +806,10 @@ PanelWindow {
                 Layout.rightMargin: Math.round(4 * root.uiScale)
 
                 Text {
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
                     text: "= math  ·  : actions  ·  > shell  ·  mj yaku"
+                        + (launcherProviders.footerHintSegment ? ("  ·  " + launcherProviders.footerHintSegment) : "")
                     color: Theme.muted
                     font {
                         family: Theme.fontFamily
@@ -712,10 +817,11 @@ PanelWindow {
                     }
                 }
 
-                Item { Layout.fillWidth: true }
-
                 Text {
-                    text: "↑↓ navigate  ·  ↵ run  ·  esc close"
+                    text: (root.activeMode === "provider" && root.activeProvider && root.activeProvider.type === "command"
+                        ? "^r refresh  ·  "
+                        : "")
+                        + "↑↓ navigate  ·  ↵ run  ·  esc close"
                     color: Theme.muted
                     font {
                         family: Theme.fontFamily
