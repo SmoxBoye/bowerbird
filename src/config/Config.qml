@@ -128,7 +128,56 @@ Singleton {
                 property list<string> rebootCommand: ["hyprshutdown", "-t", "Restarting...", "--post-cmd", "systemctl reboot"]
                 property list<string> rebootWindowsCommand: ["hyprshutdown", "-t", "Rebooting into Windows...", "--post-cmd", "reboot-windows"]
                 property list<string> shutdownCommand: ["hyprshutdown", "-t", "Shutting down...", "--post-cmd", "systemctl poweroff"]
-                property var providers: []
+                property var providers: [
+                    {
+                        id: "nix",
+                        prefix: "nix ",
+                        badge: "NIXPKGS",
+                        glyph: "󱄅",
+                        accent: "blue",
+                        type: "template",
+                        minQueryLength: 1,
+                        placeholder: "Type a package name to search Nixpkgs...",
+                        title: "Search Nixpkgs for \"{query}\"",
+                        subtitle: "Open search.nixos.org (unstable)",
+                        action: {
+                            type: "open",
+                            url: "https://search.nixos.org/packages?channel=unstable&query={queryUrl}"
+                        }
+                    },
+                    {
+                        id: "windows",
+                        prefix: "w ",
+                        badge: "WIN",
+                        glyph: "󰖯",
+                        accent: "accent",
+                        type: "command",
+                        fetchMode: "onOpen",
+                        placeholder: "Filter open windows...",
+                        command: [
+                            "sh", "-c",
+                            "hyprctl -j clients | jq '[.[] | select(.mapped) | {"
+                            + "id: .address, "
+                            + "title: (if (.title | length) > 0 then .title else .class end), "
+                            + "subtitle: (.class + \" · ws \" + (.workspace.id | tostring)), "
+                            + "keywords: (.class + \" \" + .initialClass + \" \" + .title + \" ws\" + (.workspace.id | tostring)), "
+                            + "badge: (\"WS \" + (.workspace.id | tostring)), "
+                            + "icon: .class, "
+                            + "preview: {"
+                                + "title: (if (.title | length) > 0 then .title else .class end), "
+                                + "subtitle: .class, "
+                                + "badge: (\"WS \" + (.workspace.id | tostring)), "
+                                + "tags: ([(\"PID \" + (.pid | tostring))] + (if .floating then [\"Floating\"] else [] end) + (if .fullscreen != 0 then [\"Fullscreen\"] else [] end)), "
+                                + "body: (\"Address: \" + .address + \"\\nPress Enter to focus window\")"
+                            + "}, "
+                            + "action: {"
+                                + "type: \"exec\", "
+                                + "command: [\"sh\", \"-c\", \"hyprctl repl \\\"hl.dsp.focus({ window = \\u0027address:$1\\u0027 })\\\" >/dev/null 2>&1 || hyprctl dispatch focuswindow \\\"address:$1\\\"\", \"bowerbird-focus\", .address]"
+                            + "}"
+                            + "}]'"
+                        ]
+                    }
+                ]
             }
 
             property JsonObject bedtime: JsonObject {
