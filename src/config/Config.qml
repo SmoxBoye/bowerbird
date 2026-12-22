@@ -172,7 +172,7 @@ Singleton {
                             + "}, "
                             + "action: {"
                                 + "type: \"exec\", "
-                                + "command: [\"sh\", \"-c\", \"hyprctl repl \\\"hl.dsp.focus({ window = \\u0027address:$1\\u0027 })\\\" >/dev/null 2>&1 || hyprctl dispatch focuswindow \\\"address:$1\\\"\", \"bowerbird-focus\", .address]"
+                                + "command: [\"sh\", \"-c\", \"if hyprctl repl \\\"return 1\\\" >/dev/null 2>&1; then [ \\\"$2\\\" -gt 0 ] 2>/dev/null && hyprctl dispatch \\\"hl.dsp.focus({ workspace = $2 })\\\" >/dev/null 2>&1; hyprctl dispatch \\\"hl.dsp.focus({ window = \\u0027address:$1\\u0027 })\\\" >/dev/null 2>&1; else [ \\\"$2\\\" -gt 0 ] 2>/dev/null && hyprctl dispatch workspace \\\"$2\\\" >/dev/null 2>&1; hyprctl dispatch focuswindow \\\"address:$1\\\" >/dev/null 2>&1; fi\", \"bowerbird-focus\", .address, (.workspace.id | tostring)]"
                             + "}"
                             + "}]'"
                         ]
