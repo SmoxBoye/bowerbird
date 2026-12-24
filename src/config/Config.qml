@@ -72,6 +72,7 @@ Singleton {
                 property int pillHeight: 26
                 property int pillPadding: 12
                 property int spacing: 8
+                property int compactWidth: 1600
                 property string clockFormat: "ddd dd MMM  HH:mm"
                 property bool showClockSeconds: false
                 property bool showWeekNumber: true
@@ -101,11 +102,15 @@ Singleton {
                 property bool showMouseBattery: true
                 property string mouseModelFilter: ""
                 property bool showHeadsetBattery: true
+                property bool showLaptopBattery: true
                 property int headsetPollIntervalMs: 30000
                 property bool batteryAlerts: true
                 property int batteryLowThreshold: 15
                 property int batteryCriticalThreshold: 5
                 property int batteryFinalThreshold: 1
+                property int batteryEtaWarningMinutes: 20
+                property int batteryEtaWindowSeconds: 300
+                property int batteryEtaHalfLifeSeconds: 90
                 property int batteryToastDurationMs: 8500
             }
 

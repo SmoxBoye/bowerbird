@@ -110,9 +110,11 @@ PanelWindow {
 
                 Text {
                     text: root.alert
-                        ? ((root.isFinal
-                                ? "FINAL WARNING  ·  "
-                                : (root.isCritical ? "CRITICAL BATTERY  ·  " : "LOW BATTERY  ·  "))
+                        ? ((root.alert.etaText
+                                ? (root.alert.etaText + "  ·  ")
+                                : (root.isFinal
+                                    ? "FINAL WARNING  ·  "
+                                    : (root.isCritical ? "CRITICAL BATTERY  ·  " : "LOW BATTERY  ·  ")))
                             + root.alert.name.toUpperCase() + "  ·  " + root.alert.percent + "%")
                         : ""
                     color: root.accentColor

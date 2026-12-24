@@ -76,10 +76,12 @@ RowLayout {
         uiScale: root.uiScale
         visible: Config.stats.showMouseBattery
         label: "󰍽"
-        value: Power.mouseLabel
-        accentColor: Power.mouseLow
-            ? Theme.red
-            : (Power.mouseCharging ? Theme.green : Theme.yellow)
+        value: Power.hasMouse ? Power.mouseLabel : ""
+        accentColor: !Power.hasMouse
+            ? Theme.muted
+            : (Power.mouseLow
+                ? Theme.red
+                : (Power.mouseCharging ? Theme.green : Theme.yellow))
 
         SequentialAnimation on opacity {
             running: Power.mouseCritical
@@ -95,17 +97,48 @@ RowLayout {
         uiScale: root.uiScale
         visible: Config.stats.showHeadsetBattery
         interactive: true
+        readonly property bool isOnline: Power.hasHeadset && (Power.headsetPercent >= 0 || Power.headsetCharging)
         label: "󰋋"
-        value: Power.headsetLabel
-        accentColor: Power.headsetLow
-            ? Theme.red
-            : (Power.headsetCharging ? Theme.green : Theme.yellow)
+        value: isOnline ? Power.headsetLabel : ""
+        accentColor: !isOnline
+            ? Theme.muted
+            : (Power.headsetLow
+                ? Theme.red
+                : (Power.headsetCharging ? Theme.green : Theme.yellow))
         onClicked: ShellState.toggleAudio()
 
         SequentialAnimation on opacity {
             running: Power.headsetCritical
             loops: Animation.Infinite
             onRunningChanged: if (!running) headsetChip.opacity = 1.0
+            NumberAnimation { to: 0.45; duration: 700; easing.type: Easing.InOutSine }
+            NumberAnimation { to: 1.0; duration: 700; easing.type: Easing.InOutSine }
+        }
+    }
+
+    StatChip {
+        id: laptopBatteryChip
+        uiScale: root.uiScale
+        visible: Config.stats.showLaptopBattery && Power.hasLaptopBattery
+        interactive: true
+        rightClickable: true
+        label: Power.laptopIcon
+        value: Power.laptopLabel
+        accentColor: Power.laptopLow
+            ? Theme.red
+            : ((Power.laptopCharging || Power.laptopFull)
+                ? Theme.green
+                : (Power.laptopPercent <= 35 ? Theme.yellow : Theme.blue))
+        onClicked: ShellState.toggleNotifications()
+        onRightClicked: {
+            if (Power.powerProfilesAvailable)
+                Power.cyclePowerProfile(1);
+        }
+
+        SequentialAnimation on opacity {
+            running: Power.laptopCritical
+            loops: Animation.Infinite
+            onRunningChanged: if (!running) laptopBatteryChip.opacity = 1.0
             NumberAnimation { to: 0.45; duration: 700; easing.type: Easing.InOutSine }
             NumberAnimation { to: 1.0; duration: 700; easing.type: Easing.InOutSine }
         }

@@ -12,6 +12,7 @@ Rectangle {
 
     visible: Config.stats.showCpu || Config.stats.showMem || Config.stats.showCpuTemp
         || Config.stats.showMouseBattery || Config.stats.showHeadsetBattery
+        || (Config.stats.showLaptopBattery && Power.hasLaptopBattery)
     implicitHeight: statsOverviewCol.implicitHeight + Math.round(16 * uiScale)
     radius: Math.round(Theme.radius * uiScale)
     color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.65)
@@ -248,6 +249,70 @@ Rectangle {
                 TapHandler {
                     acceptedButtons: Qt.LeftButton
                     onTapped: root.audioRequested()
+                }
+            }
+        }
+
+        // Laptop battery row (only shown when a laptop battery is present)
+        Rectangle {
+            visible: Config.stats.showLaptopBattery && Power.hasLaptopBattery
+            Layout.fillWidth: true
+            implicitHeight: Math.round(30 * root.uiScale)
+            radius: Math.round(6 * root.uiScale)
+            color: Theme.bg
+
+            RowLayout {
+                anchors {
+                    fill: parent
+                    leftMargin: Math.round(10 * root.uiScale)
+                    rightMargin: Math.round(10 * root.uiScale)
+                }
+                spacing: Math.round(8 * root.uiScale)
+
+                Text {
+                    text: Power.laptopIcon
+                    color: Power.laptopLow
+                        ? Theme.red
+                        : ((Power.laptopCharging || Power.laptopFull)
+                            ? Theme.green
+                            : (Power.laptopPercent <= 35 ? Theme.yellow : Theme.blue))
+                    font {
+                        family: Theme.fontFamily
+                        pixelSize: Math.round((Theme.fontSize + 1) * root.uiScale)
+                    }
+                }
+
+                Text {
+                    text: "Battery"
+                    color: Theme.muted
+                    font {
+                        family: Theme.fontFamily
+                        pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
+                    }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: Power.laptopStatusDetail
+                    color: Theme.muted
+                    elide: Text.ElideRight
+                    horizontalAlignment: Text.AlignRight
+                    font {
+                        family: Theme.fontFamily
+                        pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
+                    }
+                }
+
+                Text {
+                    text: Power.laptopLabel
+                    color: Power.laptopLow
+                        ? Theme.red
+                        : ((Power.laptopCharging || Power.laptopFull) ? Theme.green : Theme.fg)
+                    font {
+                        family: Theme.fontFamily
+                        pixelSize: Math.round(Theme.fontSize * root.uiScale)
+                        bold: true
+                    }
                 }
             }
         }

@@ -208,6 +208,14 @@ ShellRoot {
             Power.dismissAlert();
         }
 
+        function cyclePowerProfile(): void {
+            Power.cyclePowerProfile(1);
+        }
+
+        function setPowerProfile(name: string): void {
+            Power.setPowerProfileByName(name);
+        }
+
         function toggleInputMethod(): void {
             KeyboardLayout.toggle();
         }

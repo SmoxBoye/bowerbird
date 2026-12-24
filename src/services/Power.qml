@@ -97,6 +97,11 @@ Singleton {
     // Alert level already fired per device: 0 = none, 1 = low, 2 = critical, 3 = final (1%)
     property int _mouseNotifiedTier: 0
     property int _headsetNotifiedTier: 0
+    property int _laptopNotifiedTier: 0
+    property bool _laptopEtaWarned: false
+    property var _dischargeSamples: []
+    property int laptopEstimatedSeconds: -1
+    property real laptopAvgWatts: 0
     property var _alertQueue: []
     property var activeAlert: null
     readonly property bool alertVisible: activeAlert !== null
@@ -141,6 +146,29 @@ Singleton {
         "Last breath at 1%. Enjoy the sudden silence if you don't dock it now."
     ]
 
+    readonly property var _laptopLowQuips: [
+        "Laptop battery is getting low — time to hunt down the charger.",
+        "Running on laptop reserves. Plug in before you lose your flow.",
+        "Battery dipping low — grab the power brick soon."
+    ]
+
+    readonly property var _laptopCriticalQuips: [
+        "Laptop battery is critical! Plug in right now.",
+        "Almost out of juice — save your work and find an outlet!",
+        "Living dangerously on the last few percent. Plug in!"
+    ]
+
+    readonly property var _laptopFinalQuips: [
+        "1% left — your laptop is about to tap out!",
+        "Final percent! Plug in immediately or brace for blackout."
+    ]
+
+    readonly property var _laptopEtaQuips: [
+        "About 20 minutes of battery left at your current pace — grab the charger soon.",
+        "Roughly 20 minutes until empty — good time to find an outlet.",
+        "Battery runway is under 20 minutes at this load — time to plug in."
+    ]
+
     function _pickQuip(list) {
         if (!list || list.length === 0)
             return "Battery is running low.";
@@ -157,8 +185,8 @@ Singleton {
     }
 
     function _enqueueAlert(alert) {
-        // Preempt an active lower-tier alert for the same device (e.g. 5% -> 1%)
-        if (!activeAlert || (activeAlert.device === alert.device && alert.tier === "final")) {
+        // Preempt an active lower-tier alert for the same device (e.g. eta -> critical -> final)
+        if (!activeAlert || (activeAlert.device === alert.device && (alert.tier === "final" || (alert.critical && !activeAlert.critical)))) {
             activeAlert = alert;
             alertHideTimer.interval = _durationForAlert(alert);
             alertHideTimer.restart();
@@ -215,15 +243,24 @@ Singleton {
         if (tier === 1 && percent > lowTh + 5)
             tier = 0;
 
+        const glyphFor = dev => dev === "mouse" ? "󰍽" : (dev === "laptop" ? "󰂃" : "󰋋");
+        const quipsFor = (dev, t) => {
+            if (dev === "mouse")
+                return t === "final" ? _mouseFinalQuips : (t === "critical" ? _mouseCriticalQuips : _mouseLowQuips);
+            if (dev === "laptop")
+                return t === "final" ? _laptopFinalQuips : (t === "critical" ? _laptopCriticalQuips : _laptopLowQuips);
+            return t === "final" ? _headsetFinalQuips : (t === "critical" ? _headsetCriticalQuips : _headsetLowQuips);
+        };
+
         if (percent <= finalTh && tier < 3) {
             _enqueueAlert({
                 device: device,
                 name: labelName,
-                glyph: device === "mouse" ? "󰍽" : "󰋋",
+                glyph: glyphFor(device),
                 percent: percent,
                 tier: "final",
                 critical: true,
-                quip: _pickQuip(device === "mouse" ? _mouseFinalQuips : _headsetFinalQuips)
+                quip: _pickQuip(quipsFor(device, "final"))
             });
             return 3;
         }
@@ -232,11 +269,11 @@ Singleton {
             _enqueueAlert({
                 device: device,
                 name: labelName,
-                glyph: device === "mouse" ? "󰍽" : "󰋋",
+                glyph: glyphFor(device),
                 percent: percent,
                 tier: "critical",
                 critical: true,
-                quip: _pickQuip(device === "mouse" ? _mouseCriticalQuips : _headsetCriticalQuips)
+                quip: _pickQuip(quipsFor(device, "critical"))
             });
             return 2;
         }
@@ -245,11 +282,11 @@ Singleton {
             _enqueueAlert({
                 device: device,
                 name: labelName,
-                glyph: device === "mouse" ? "󰍽" : "󰋋",
+                glyph: glyphFor(device),
                 percent: percent,
                 tier: "low",
                 critical: false,
-                quip: _pickQuip(device === "mouse" ? _mouseLowQuips : _headsetLowQuips)
+                quip: _pickQuip(quipsFor(device, "low"))
             });
             return 1;
         }
@@ -273,10 +310,33 @@ Singleton {
         );
     }
 
-    // Preview helper for IPC testing (device: "mouse"|"headset", tier: "low"|"critical"|"final")
+    function _checkLaptopAlerts() {
+        if (!Config.stats.showLaptopBattery)
+            return;
+        _laptopNotifiedTier = _evaluateDevice(
+            "laptop", hasLaptopBattery, laptopCharging || laptopFull, laptopPercent, "Laptop Battery", _laptopNotifiedTier
+        );
+    }
+
+    // Preview helper for IPC testing (device: "mouse"|"headset"|"laptop", tier: "eta"|"low"|"critical"|"final")
     function triggerTestAlert(device, tier) {
-        const dev = String(device || "headset").toLowerCase() === "mouse" ? "mouse" : "headset";
+        const rawDev = String(device || "headset").toLowerCase();
+        const dev = rawDev === "mouse" ? "mouse" : (rawDev === "laptop" ? "laptop" : "headset");
         const t = String(tier || "low").toLowerCase();
+        if (dev === "laptop" && t === "eta") {
+            const mins = Math.max(1, Config.stats.batteryEtaWarningMinutes);
+            _enqueueAlert({
+                device: "laptop",
+                name: "Laptop Battery",
+                glyph: "󰁻",
+                percent: laptopPercent >= 0 ? laptopPercent : 18,
+                tier: "eta",
+                etaText: "~" + mins + "m LEFT",
+                critical: false,
+                quip: _pickQuip(_laptopEtaQuips)
+            });
+            return;
+        }
         const isFinal = t === "final";
         const isCrit = isFinal || t === "critical";
         const pct = isFinal
@@ -284,16 +344,129 @@ Singleton {
             : (isCrit ? Config.stats.batteryCriticalThreshold : Config.stats.batteryLowThreshold);
         const quips = dev === "mouse"
             ? (isFinal ? _mouseFinalQuips : (isCrit ? _mouseCriticalQuips : _mouseLowQuips))
-            : (isFinal ? _headsetFinalQuips : (isCrit ? _headsetCriticalQuips : _headsetLowQuips));
+            : (dev === "laptop"
+                ? (isFinal ? _laptopFinalQuips : (isCrit ? _laptopCriticalQuips : _laptopLowQuips))
+                : (isFinal ? _headsetFinalQuips : (isCrit ? _headsetCriticalQuips : _headsetLowQuips)));
         _enqueueAlert({
             device: dev,
-            name: dev === "mouse" ? mouseName : headsetName,
-            glyph: dev === "mouse" ? "󰍽" : "󰋋",
+            name: dev === "mouse" ? mouseName : (dev === "laptop" ? "Laptop Battery" : headsetName),
+            glyph: dev === "mouse" ? "󰍽" : (dev === "laptop" ? "󰂃" : "󰋋"),
             percent: pct,
             tier: isFinal ? "final" : (isCrit ? "critical" : "low"),
             critical: isCrit,
             quip: _pickQuip(quips)
         });
+    }
+
+    function _sampleLaptopDischarge() {
+        if (!hasLaptopBattery || laptopCharging || laptopFull) {
+            if (_dischargeSamples.length > 0)
+                _dischargeSamples = [];
+            if (laptopEstimatedSeconds !== -1)
+                laptopEstimatedSeconds = -1;
+            if (laptopAvgWatts !== 0)
+                laptopAvgWatts = 0;
+            _laptopEtaWarned = false;
+            return;
+        }
+
+        const now = Date.now();
+        const windowMs = Math.max(30, Config.stats.batteryEtaWindowSeconds) * 1000;
+        const halfLifeSec = Math.max(5, Config.stats.batteryEtaHalfLifeSeconds);
+        const lambda = Math.LN2 / halfLifeSec;
+
+        const energy = laptopBattery.energy || 0;
+        const rate = laptopBattery.changeRate || 0;
+        const rawTte = laptopBattery.timeToEmpty || 0;
+        let watts = 0;
+        if (rate > 0.1 && rate < 300)
+            watts = rate;
+        else if (energy > 0 && rawTte > 0)
+            watts = energy / (rawTte / 3600);
+
+        // Keep only samples within the rolling window
+        const kept = [];
+        for (let i = 0; i < _dischargeSamples.length; i++) {
+            const s = _dischargeSamples[i];
+            if (now - s.t <= windowMs && now >= s.t)
+                kept.push(s);
+        }
+        if (watts > 0.1 && watts < 300) {
+            kept.push({ t: now, watts: watts, tte: rawTte > 0 ? rawTte : -1 });
+        } else if (rawTte > 0) {
+            kept.push({ t: now, watts: 0, tte: rawTte });
+        }
+        _dischargeSamples = kept;
+
+        // Exponentially-weighted rolling average across the window (weight = e^(-ln(2) * age / halfLife))
+        let wattWeightedSum = 0;
+        let wattWeightTotal = 0;
+        let tteWeightedSum = 0;
+        let tteWeightTotal = 0;
+        for (let i = 0; i < kept.length; i++) {
+            const s = kept[i];
+            const ageSec = Math.max(0, (now - s.t) / 1000);
+            const w = Math.exp(-lambda * ageSec);
+            if (s.watts > 0.1) {
+                wattWeightedSum += w * s.watts;
+                wattWeightTotal += w;
+            }
+            if (s.tte > 0) {
+                tteWeightedSum += w * s.tte;
+                tteWeightTotal += w;
+            }
+        }
+
+        const avgW = wattWeightTotal > 0 ? (wattWeightedSum / wattWeightTotal) : 0;
+        laptopAvgWatts = avgW;
+
+        let etaSec = -1;
+        if (energy > 0 && avgW > 0.1)
+            etaSec = (energy / avgW) * 3600;
+        else if (tteWeightTotal > 0)
+            etaSec = tteWeightedSum / tteWeightTotal;
+        else if (rawTte > 0)
+            etaSec = rawTte;
+
+        laptopEstimatedSeconds = etaSec > 0 ? Math.round(etaSec) : -1;
+        _checkLaptopEtaAlert();
+    }
+
+    function _checkLaptopEtaAlert() {
+        const warnMin = Config.stats.batteryEtaWarningMinutes;
+        if (!Config.stats.batteryAlerts || !Config.stats.showLaptopBattery || warnMin <= 0)
+            return;
+        if (!hasLaptopBattery || laptopCharging || laptopFull || laptopEstimatedSeconds <= 0)
+            return;
+
+        const warnSec = warnMin * 60;
+        const resetSec = (warnMin + 5) * 60;
+
+        // Hysteresis: re-arm only if estimated runtime recovers well above threshold
+        if (_laptopEtaWarned && laptopEstimatedSeconds > resetSec) {
+            _laptopEtaWarned = false;
+            return;
+        }
+
+        // Wait for a few samples to settle after unplugging, unless already at/below low %
+        const settled = _dischargeSamples.length >= 3 || laptopPercent <= Config.stats.batteryLowThreshold;
+        if (!settled || _laptopEtaWarned || laptopCritical || laptopFinal)
+            return;
+
+        if (laptopEstimatedSeconds <= warnSec) {
+            _laptopEtaWarned = true;
+            const formatted = _formatDurationSeconds(laptopEstimatedSeconds);
+            _enqueueAlert({
+                device: "laptop",
+                name: "Laptop Battery",
+                glyph: "󰁻",
+                percent: laptopPercent,
+                tier: "eta",
+                etaText: "~" + formatted + " LEFT",
+                critical: false,
+                quip: _pickQuip(_laptopEtaQuips)
+            });
+        }
     }
 
     onMousePercentChanged: _checkMouseAlerts()
@@ -303,6 +476,25 @@ Singleton {
     onHeadsetPercentChanged: _checkHeadsetAlerts()
     onHeadsetChargingChanged: _checkHeadsetAlerts()
     onHasHeadsetChanged: _checkHeadsetAlerts()
+
+    onLaptopPercentChanged: _checkLaptopAlerts()
+    onLaptopChargingChanged: {
+        _checkLaptopAlerts();
+        _sampleLaptopDischarge();
+    }
+    onHasLaptopBatteryChanged: {
+        _checkLaptopAlerts();
+        _sampleLaptopDischarge();
+    }
+
+    Timer {
+        id: laptopEtaTimer
+        interval: 10000
+        running: root.hasLaptopBattery && !root.laptopCharging && !root.laptopFull
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: root._sampleLaptopDischarge()
+    }
 
     Timer {
         id: alertHideTimer
@@ -370,6 +562,165 @@ Singleton {
         }
     }
 
-    // --- Laptop battery (for future use) ---
-    readonly property UPowerDevice laptopBattery: (UPower.displayDevice && UPower.displayDevice.ready && UPower.displayDevice.isLaptopBattery) ? UPower.displayDevice : null
+    // --- Laptop battery (UPower) ---
+    readonly property UPowerDevice laptopBattery: {
+        if (UPower.displayDevice && UPower.displayDevice.ready && UPower.displayDevice.isLaptopBattery)
+            return UPower.displayDevice;
+        const devices = UPower.devices.values;
+        for (let i = 0; i < devices.length; i++) {
+            const dev = devices[i];
+            if (dev && dev.ready && dev.isPresent && dev.powerSupply && dev.type === UPowerDeviceType.Battery)
+                return dev;
+        }
+        return null;
+    }
+
+    readonly property bool hasLaptopBattery: laptopBattery !== null && laptopBattery.ready && laptopBattery.isPresent
+    readonly property int laptopPercent: {
+        if (!hasLaptopBattery)
+            return -1;
+        const raw = laptopBattery.percentage;
+        const scaled = raw <= 1.0 ? raw * 100 : raw;
+        return Math.max(0, Math.min(100, Math.round(scaled)));
+    }
+    readonly property bool laptopCharging: hasLaptopBattery
+        && (laptopBattery.state === UPowerDeviceState.Charging
+            || laptopBattery.state === UPowerDeviceState.PendingCharge)
+    readonly property bool laptopFull: hasLaptopBattery
+        && (laptopBattery.state === UPowerDeviceState.FullyCharged
+            || (laptopCharging && laptopPercent >= 100))
+    readonly property bool laptopLow: hasLaptopBattery && !laptopCharging && !laptopFull
+        && laptopPercent >= 0 && laptopPercent <= Config.stats.batteryLowThreshold
+    readonly property bool laptopCritical: hasLaptopBattery && !laptopCharging && !laptopFull
+        && laptopPercent >= 0 && laptopPercent <= Config.stats.batteryCriticalThreshold
+    readonly property bool laptopFinal: hasLaptopBattery && !laptopCharging && !laptopFull
+        && laptopPercent >= 0 && laptopPercent <= Config.stats.batteryFinalThreshold
+
+    readonly property string laptopIcon: {
+        if (!hasLaptopBattery)
+            return "󰂑";
+        const p = laptopPercent;
+        if (laptopCharging || laptopFull) {
+            if (p >= 95) return "󰂅";
+            if (p >= 85) return "󰂋";
+            if (p >= 75) return "󰂊";
+            if (p >= 65) return "󰢞";
+            if (p >= 55) return "󰂉";
+            if (p >= 45) return "󰢝";
+            if (p >= 35) return "󰂈";
+            if (p >= 25) return "󰂇";
+            if (p >= 15) return "󰂆";
+            return "󰢜";
+        }
+        if (p >= 95) return "󰁹";
+        if (p >= 85) return "󰂂";
+        if (p >= 75) return "󰂁";
+        if (p >= 65) return "󰂀";
+        if (p >= 55) return "󰁿";
+        if (p >= 45) return "󰁾";
+        if (p >= 35) return "󰁽";
+        if (p >= 25) return "󰁼";
+        if (p >= 15) return "󰁻";
+        if (p >= 5) return "󰁺";
+        return "󰂃";
+    }
+
+    readonly property string laptopLabel: hasLaptopBattery ? (laptopPercent + "%") : ""
+
+    function _formatDurationSeconds(sec) {
+        if (!sec || sec <= 0)
+            return "";
+        const totalMins = Math.round(sec / 60);
+        if (totalMins < 1)
+            return "<1m";
+        const hrs = Math.floor(totalMins / 60);
+        const mins = totalMins % 60;
+        if (hrs <= 0)
+            return mins + "m";
+        return mins > 0 ? (hrs + "h " + mins + "m") : (hrs + "h");
+    }
+
+    readonly property string laptopStatusDetail: {
+        if (!hasLaptopBattery)
+            return "";
+        if (laptopFull)
+            return "Full";
+        if (laptopCharging) {
+            const rem = _formatDurationSeconds(laptopBattery.timeToFull);
+            return rem ? ("Charging · " + rem) : "Charging";
+        }
+        const secs = laptopEstimatedSeconds > 0 ? laptopEstimatedSeconds : laptopBattery.timeToEmpty;
+        const rem = _formatDurationSeconds(secs);
+        return rem ? (rem + " left") : "Discharging";
+    }
+
+    // --- Power Profiles (power-profiles-daemon via Quickshell PowerProfiles) ---
+    property bool _ppdDetected: false
+    readonly property bool powerProfilesAvailable: _ppdDetected || PowerProfiles.hasPerformanceProfile
+    readonly property int powerProfile: PowerProfiles.profile
+    readonly property bool hasPerformanceProfile: PowerProfiles.hasPerformanceProfile
+
+    readonly property string powerProfileKey: {
+        if (powerProfile === PowerProfile.PowerSaver)
+            return "power-saver";
+        if (powerProfile === PowerProfile.Performance)
+            return "performance";
+        return "balanced";
+    }
+
+    readonly property string powerProfileLabel: {
+        if (powerProfile === PowerProfile.PowerSaver)
+            return "Power Saver";
+        if (powerProfile === PowerProfile.Performance)
+            return "Performance";
+        return "Normal";
+    }
+
+    readonly property string powerProfileIcon: {
+        if (powerProfile === PowerProfile.PowerSaver)
+            return "󰌪";
+        if (powerProfile === PowerProfile.Performance)
+            return "󰓅";
+        return "󰾅";
+    }
+
+    function setPowerProfile(profile) {
+        if (!powerProfilesAvailable)
+            return;
+        if (profile === PowerProfile.Performance && !PowerProfiles.hasPerformanceProfile)
+            return;
+        PowerProfiles.profile = profile;
+    }
+
+    function setPowerProfileByName(name) {
+        const key = String(name || "").toLowerCase().trim();
+        if (key === "power-saver" || key === "powersaver" || key === "saver")
+            setPowerProfile(PowerProfile.PowerSaver);
+        else if (key === "performance" || key === "perf")
+            setPowerProfile(PowerProfile.Performance);
+        else if (key === "balanced" || key === "normal")
+            setPowerProfile(PowerProfile.Balanced);
+    }
+
+    function cyclePowerProfile(delta) {
+        if (!powerProfilesAvailable)
+            return;
+        const modes = PowerProfiles.hasPerformanceProfile
+            ? [PowerProfile.PowerSaver, PowerProfile.Balanced, PowerProfile.Performance]
+            : [PowerProfile.PowerSaver, PowerProfile.Balanced];
+        const idx = modes.indexOf(PowerProfiles.profile);
+        const step = (delta === undefined || delta === 0) ? 1 : (delta > 0 ? 1 : -1);
+        const nextIdx = ((idx < 0 ? 0 : idx) + step + modes.length) % modes.length;
+        PowerProfiles.profile = modes[nextIdx];
+    }
+
+    Process {
+        id: ppdDetectProc
+        command: ["powerprofilesctl", "list"]
+        running: true
+        onExited: exitCode => {
+            if (exitCode === 0)
+                root._ppdDetected = true;
+        }
+    }
 }

@@ -10,7 +10,9 @@ Pill {
 
     Text {
         id: chipText
-        text: root.label.length > 0 ? (root.label + " " + root.value) : root.value
+        text: (root.label.length > 0 && root.value.length > 0)
+            ? (root.label + " " + root.value)
+            : (root.label.length > 0 ? root.label : root.value)
         color: root.accentColor
         font {
             family: Theme.fontFamily
