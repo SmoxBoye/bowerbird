@@ -15,4 +15,9 @@ Scope {
         activeAsync: true
         KiwiOverlay {}
     }
+
+    LazyLoader {
+        activeAsync: true
+        NetworkOverlay {}
+    }
 }

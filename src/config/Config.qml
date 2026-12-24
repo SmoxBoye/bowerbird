@@ -28,6 +28,7 @@ Singleton {
     readonly property alias streamShield: adapter.streamShield
     readonly property alias audio: adapter.audio
     readonly property alias kiwi: adapter.kiwi
+    readonly property alias network: adapter.network
     readonly property alias notifications: adapter.notifications
     readonly property alias modules: adapter.modules
 
@@ -80,6 +81,7 @@ Singleton {
                 property bool showSystemTray: true
                 property bool showInputMethod: true
                 property bool showKiwi: true
+                property bool showNetwork: true
                 property int trayIconSize: 16
                 property bool autoScale: true
                 property real referenceDpi: 120
@@ -240,6 +242,11 @@ Singleton {
                 property real fineStep: 0.01
                 property int pollIntervalMs: 650
                 property int overlayPollIntervalMs: 250
+            }
+
+            property JsonObject network: JsonObject {
+                property int overlayWidth: 540
+                property int vpnPollIntervalMs: 8000
             }
 
             property JsonObject notifications: JsonObject {

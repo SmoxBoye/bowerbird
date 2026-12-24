@@ -96,6 +96,10 @@ PanelWindow {
                 panelWindow: root
                 uiScale: root.uiScale
             }
+
+            NetworkPill {
+                uiScale: root.uiScale
+            }
         }
 
         WorkspacePill {

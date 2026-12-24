@@ -378,10 +378,14 @@ PanelWindow {
                 }
             }
 
-            // --- 2. Quick Toggles: DND, Notif Blur, Stream Shield ---
+            // --- 2. Quick Toggles: DND, Notif Blur, Stream Shield, Connectivity, Power Mode ---
             SidebarQuickToggles {
                 Layout.fillWidth: true
                 uiScale: root.uiScale
+                onNetworkRequested: tab => {
+                    root.close();
+                    Qt.callLater(() => ShellState.openNetwork(tab));
+                }
             }
 
             // --- 3. System Stats & Peripherals Overview ---

@@ -44,6 +44,24 @@ ShellRoot {
     }
 
     GlobalShortcut {
+        name: "toggle-network"
+        description: "Toggle Bowerbird Wi-Fi, Bluetooth & VPN overlay"
+        onPressed: ShellState.toggleNetwork("auto")
+    }
+
+    GlobalShortcut {
+        name: "toggle-wifi"
+        description: "Toggle Bowerbird Wi-Fi overlay"
+        onPressed: ShellState.toggleNetwork("wifi")
+    }
+
+    GlobalShortcut {
+        name: "toggle-bluetooth"
+        description: "Toggle Bowerbird Bluetooth overlay"
+        onPressed: ShellState.toggleNetwork("bluetooth")
+    }
+
+    GlobalShortcut {
         name: "toggle-input-method"
         description: "Toggle between Swedish and Japanese input"
         onPressed: KeyboardLayout.toggle()
@@ -140,6 +158,22 @@ ShellRoot {
 
         function toggleAudio(): void {
             ShellState.toggleAudio();
+        }
+
+        function toggleNetwork(tab: string): void {
+            ShellState.toggleNetwork(tab || "auto");
+        }
+
+        function toggleWifi(): void {
+            Network.toggleWifi();
+        }
+
+        function toggleBluetooth(): void {
+            Network.toggleBluetooth();
+        }
+
+        function toggleVpn(): void {
+            Network.togglePrimaryVpn();
         }
 
         function reloadConfig(): void {

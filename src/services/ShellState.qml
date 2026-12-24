@@ -11,6 +11,8 @@ Singleton {
     property bool launcherOpen: false
     property bool audioOpen: false
     property bool kiwiOpen: false
+    property bool networkOpen: false
+    property string networkTab: "wifi"
     property bool notificationsOpen: false
     property bool notificationReplyFocused: false
     property bool yakuSheetOpen: false
@@ -45,6 +47,25 @@ Singleton {
     function openKiwi() {
         closeOverlays();
         kiwiOpen = true;
+    }
+
+    function toggleNetwork(tab) {
+        const requestedTab = (tab && tab.length > 0 && tab !== "auto") ? tab : "";
+        if (networkOpen && (!requestedTab || networkTab === requestedTab)) {
+            networkOpen = false;
+            return;
+        }
+        closeOverlays();
+        if (requestedTab)
+            networkTab = requestedTab;
+        networkOpen = true;
+    }
+
+    function openNetwork(tab) {
+        closeOverlays();
+        if (tab && tab.length > 0 && tab !== "auto")
+            networkTab = tab;
+        networkOpen = true;
     }
 
     function toggleNotifications() {
@@ -122,6 +143,7 @@ Singleton {
         launcherOpen = false;
         audioOpen = false;
         kiwiOpen = false;
+        networkOpen = false;
         notificationsOpen = false;
         notificationReplyFocused = false;
         yakuSheetOpen = false;
