@@ -44,7 +44,8 @@ PanelWindow {
         }
     }
 
-    visible: !ShellState.notificationsOpen
+    visible: !ShellState.locked
+        && !ShellState.notificationsOpen
         && popupsModel.values.length > 0
         && activeScreen !== null
     screen: activeScreen

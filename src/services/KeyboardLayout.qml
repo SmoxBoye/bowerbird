@@ -27,9 +27,11 @@ Singleton {
     }
 
     readonly property bool isJapanese: _pausedForOverlay || _rawIsJapanese
-    readonly property bool overlayActive: ShellState.launcherOpen
+    readonly property bool overlayActive: ShellState.locked
+        || ShellState.launcherOpen
         || ShellState.audioOpen
         || ShellState.kiwiOpen
+        || ShellState.networkOpen
         || ShellState.yakuSheetOpen
         || (ShellState.notificationsOpen && !ShellState.notificationReplyFocused)
 

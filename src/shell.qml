@@ -7,6 +7,7 @@ import qs.services
 import qs.modules.bar
 import qs.modules.bedtime
 import qs.modules.launcher
+import qs.modules.lock
 import qs.modules.notifications
 import qs.modules.osd
 
@@ -22,127 +23,133 @@ ShellRoot {
     Binding {
         target: ShellState
         property: "doorsHeld"
-        value: doorsShortcut.pressed
+        value: doorsShortcut.pressed && !ShellState.locked
     }
 
     GlobalShortcut {
         name: "compact-workspaces"
         description: "Compact workspaces on the focused monitor"
-        onPressed: Workspaces.compactMonitor("")
+        onPressed: if (!ShellState.locked) Workspaces.compactMonitor("")
     }
 
     GlobalShortcut {
         name: "toggle-launcher"
         description: "Toggle Bowerbird command launcher"
-        onPressed: ShellState.toggleLauncher()
+        onPressed: if (!ShellState.locked) ShellState.toggleLauncher()
     }
 
     GlobalShortcut {
         name: "toggle-audio"
         description: "Toggle Bowerbird audio volume overlay"
-        onPressed: ShellState.toggleAudio()
+        onPressed: if (!ShellState.locked) ShellState.toggleAudio()
     }
 
     GlobalShortcut {
         name: "toggle-network"
         description: "Toggle Bowerbird Wi-Fi, Bluetooth & VPN overlay"
-        onPressed: ShellState.toggleNetwork("auto")
+        onPressed: if (!ShellState.locked) ShellState.toggleNetwork("auto")
     }
 
     GlobalShortcut {
         name: "toggle-wifi"
         description: "Toggle Bowerbird Wi-Fi overlay"
-        onPressed: ShellState.toggleNetwork("wifi")
+        onPressed: if (!ShellState.locked) ShellState.toggleNetwork("wifi")
     }
 
     GlobalShortcut {
         name: "toggle-bluetooth"
         description: "Toggle Bowerbird Bluetooth overlay"
-        onPressed: ShellState.toggleNetwork("bluetooth")
+        onPressed: if (!ShellState.locked) ShellState.toggleNetwork("bluetooth")
+    }
+
+    GlobalShortcut {
+        name: "lock-screen"
+        description: "Lock session with Bowerbird lock screen"
+        onPressed: if (Config.modules.lock) ShellState.lock(false)
     }
 
     GlobalShortcut {
         name: "toggle-input-method"
         description: "Toggle between Swedish and Japanese input"
-        onPressed: KeyboardLayout.toggle()
+        onPressed: if (!ShellState.locked) KeyboardLayout.toggle()
     }
 
     GlobalShortcut {
         name: "toggle-kiwi"
         description: "Toggle Kiwi adaptive highlight guard"
-        onPressed: Kiwi.toggle(true)
+        onPressed: if (!ShellState.locked) Kiwi.toggle(true)
     }
 
     GlobalShortcut {
         name: "toggle-kiwi-overlay"
         description: "Toggle Kiwi tuning overlay"
-        onPressed: ShellState.toggleKiwi()
+        onPressed: if (!ShellState.locked) ShellState.toggleKiwi()
     }
 
     GlobalShortcut {
         name: "cycle-kiwi-preset"
         description: "Cycle Kiwi presets (Gaming / Balanced / Heavy)"
-        onPressed: Kiwi.cyclePreset(1, true)
+        onPressed: if (!ShellState.locked) Kiwi.cyclePreset(1, true)
     }
 
     GlobalShortcut {
         name: "kiwi-ceiling-up"
         description: "Raise Kiwi highlight brightness ceiling"
-        onPressed: Kiwi.adjustCeiling(Config.kiwi.step, true)
+        onPressed: if (!ShellState.locked) Kiwi.adjustCeiling(Config.kiwi.step, true)
     }
 
     GlobalShortcut {
         name: "kiwi-ceiling-down"
         description: "Lower Kiwi highlight brightness ceiling"
-        onPressed: Kiwi.adjustCeiling(-Config.kiwi.step, true)
+        onPressed: if (!ShellState.locked) Kiwi.adjustCeiling(-Config.kiwi.step, true)
     }
 
     GlobalShortcut {
         name: "toggle-kiwi-flash"
         description: "Toggle Kiwi flashbang protection"
-        onPressed: Kiwi.toggleFlash(true)
+        onPressed: if (!ShellState.locked) Kiwi.toggleFlash(true)
     }
 
     GlobalShortcut {
         name: "toggle-notifications"
         description: "Toggle Bowerbird sidebar & notifications"
-        onPressed: ShellState.toggleNotifications()
+        onPressed: if (!ShellState.locked) ShellState.toggleNotifications()
     }
 
     GlobalShortcut {
         name: "toggle-sidebar"
         description: "Toggle Bowerbird right sidebar"
-        onPressed: ShellState.toggleNotifications()
+        onPressed: if (!ShellState.locked) ShellState.toggleNotifications()
     }
 
     GlobalShortcut {
         name: "toggle-dnd"
         description: "Toggle Bowerbird Do Not Disturb mode"
-        onPressed: Notifications.toggleDnd()
+        onPressed: if (!ShellState.locked) Notifications.toggleDnd()
     }
 
     GlobalShortcut {
         name: "toggle-notification-blur"
         description: "Toggle notification streaming privacy blur"
-        onPressed: Notifications.toggleManualBlur()
+        onPressed: if (!ShellState.locked) Notifications.toggleManualBlur()
     }
 
     GlobalShortcut {
         name: "dismiss-notifications"
         description: "Dismiss visible notification popups"
-        onPressed: Notifications.dismissAllPopups()
+        onPressed: if (!ShellState.locked) Notifications.dismissAllPopups()
     }
 
     GlobalShortcut {
         name: "toggle-stream-shield"
         description: "Toggle manual Stream Shield window protection"
-        onPressed: StreamShield.toggleManualArmed()
+        onPressed: if (!ShellState.locked) StreamShield.toggleManualArmed()
     }
 
     GlobalShortcut {
         name: "toggle-yaku-sheet"
         description: "Toggle Riichi Mahjong yaku cheat sheet"
-        onPressed: ShellState.toggleYakuSheet()
+        onPressed: if (!ShellState.locked) ShellState.toggleYakuSheet()
     }
 
     IpcHandler {
@@ -366,6 +373,25 @@ ShellRoot {
         function popOutYakuSheet(): void {
             ShellState.popOutYakuSheet();
         }
+
+        function lock(): void {
+            if (Config.modules.lock)
+                ShellState.lock(false);
+        }
+
+        function lockGrace(): void {
+            if (Config.modules.lock)
+                ShellState.lock(true);
+        }
+
+        function lockStatus(): string {
+            return JSON.stringify({
+                enabled: Config.modules.lock,
+                locked: ShellState.locked,
+                secure: ShellState.lockSecure,
+                grace: ShellState.lockWithGrace
+            });
+        }
     }
 
     LazyLoader {
@@ -381,6 +407,11 @@ ShellRoot {
     LazyLoader {
         active: Config.modules.launcher
         LauncherModule {}
+    }
+
+    LazyLoader {
+        active: Config.modules.lock
+        LockModule {}
     }
 
     LazyLoader {

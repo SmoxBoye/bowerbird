@@ -29,6 +29,25 @@ stdenvNoCC.mkDerivation {
       --add-flags "-p $out/share/bowerbird" \
       --prefix PATH : ${lib.makeBinPath [ headsetcontrol ]}
 
+    cat > $out/bin/bowerbird-lock <<EOF
+#!/usr/bin/env sh
+METHOD="lock"
+if [ "\$1" = "--grace" ]; then
+  METHOD="lockGrace"
+fi
+
+if $out/bin/bowerbird ipc call bowerbird "\$METHOD" >/dev/null 2>&1; then
+  exit 0
+fi
+
+if command -v hyprlock >/dev/null 2>&1; then
+  exec hyprlock
+fi
+
+exit 1
+EOF
+    chmod +x $out/bin/bowerbird-lock
+
     runHook postInstall
   '';
 

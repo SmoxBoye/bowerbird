@@ -29,6 +29,7 @@ Singleton {
     readonly property alias audio: adapter.audio
     readonly property alias kiwi: adapter.kiwi
     readonly property alias network: adapter.network
+    readonly property alias lock: adapter.lock
     readonly property alias notifications: adapter.notifications
     readonly property alias modules: adapter.modules
 
@@ -249,6 +250,20 @@ Singleton {
                 property int vpnPollIntervalMs: 8000
             }
 
+            property JsonObject lock: JsonObject {
+                property string pamService: "login"
+                property string wallpaper: ""
+                property real blurStrength: 0.7
+                property real dimOpacity: 0.45
+                property int graceSeconds: 5
+                property bool ignoreEmptyInput: true
+                property bool showSeconds: false
+                property bool showMedia: true
+                property bool showStatusStrip: true
+                property bool showNotificationsBadge: true
+                property bool showPowerActions: true
+            }
+
             property JsonObject notifications: JsonObject {
                 property string position: "top-right" // top-right, top-left, bottom-right, bottom-left
                 property int popupWidth: 420
@@ -278,6 +293,7 @@ Singleton {
                 property bool bedtime: true
                 property bool notifications: true
                 property bool osd: true
+                property bool lock: true
             }
         }
     }

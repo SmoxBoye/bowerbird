@@ -338,7 +338,10 @@ Scope {
             KeyboardLayout.toggle();
             return false;
         case "action-lock":
-            launchDetached(toCmd(Config.launcher.lockCommand), "lock", "");
+            if (Config.modules.lock)
+                ShellState.lock(false);
+            else
+                launchDetached(toCmd(Config.launcher.lockCommand), "lock", "");
             return false;
         case "action-suspend":
             launchDetached(toCmd(Config.launcher.suspendCommand), "suspend", "");

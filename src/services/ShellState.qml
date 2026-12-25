@@ -20,6 +20,9 @@ Singleton {
     property string yakuSheetFilter: "all"
     property bool menuOpen: false
     property string compactingMonitor: ""
+    property bool locked: false
+    property bool lockSecure: false
+    property bool lockWithGrace: false
 
     function toggleLauncher() {
         const next = !launcherOpen;
@@ -115,6 +118,14 @@ Singleton {
         const next = !menuOpen;
         closeOverlays();
         menuOpen = next;
+    }
+
+    function lock(withGrace) {
+        if (locked)
+            return;
+        closeOverlays();
+        lockWithGrace = !!withGrace;
+        locked = true;
     }
 
     function pickFocusedScreen() {
