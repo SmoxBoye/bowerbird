@@ -210,15 +210,12 @@ RowLayout {
         uiScale: root.uiScale
         interactive: true
         rightClickable: true
+        middleClickable: true
         highlighted: ShellState.notificationsOpen
 
         onClicked: ShellState.toggleNotifications()
         onRightClicked: Notifications.toggleDnd()
-
-        TapHandler {
-            acceptedButtons: Qt.MiddleButton
-            onTapped: Notifications.toggleManualBlur()
-        }
+        onMiddleClicked: Notifications.toggleManualBlur()
 
         readonly property bool showNotifCluster: Config.modules.notifications
             && (Notifications.totalCount > 0 || Notifications.dnd || Notifications.privacyBlurActive)

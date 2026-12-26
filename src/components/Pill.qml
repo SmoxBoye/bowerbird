@@ -14,6 +14,7 @@ Rectangle {
     property bool interactive: false
     property bool clickable: interactive
     property bool rightClickable: false
+    property bool middleClickable: false
     property bool scrollable: false
     property int horizontalPadding: Math.round(Theme.pillPadding * uiScale)
     property real minWidth: 0
@@ -21,6 +22,7 @@ Rectangle {
 
     signal clicked()
     signal rightClicked()
+    signal middleClicked()
     signal wheeled(int deltaY)
 
     radius: Math.round(Theme.radius * uiScale)
@@ -57,6 +59,12 @@ Rectangle {
         enabled: root.rightClickable
         acceptedButtons: Qt.RightButton
         onTapped: root.rightClicked()
+    }
+
+    TapHandler {
+        enabled: root.middleClickable
+        acceptedButtons: Qt.MiddleButton
+        onTapped: root.middleClicked()
     }
 
     WheelHandler {

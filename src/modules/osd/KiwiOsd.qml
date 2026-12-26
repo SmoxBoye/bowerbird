@@ -10,17 +10,7 @@ PanelWindow {
     property bool shown: false
     property string lastReason: "ceiling"
 
-    readonly property ShellScreen targetScreen: {
-        const screens = Quickshell.screens;
-        const prefs = Config.bar.preferredMonitors;
-        for (let p = 0; p < prefs.length; p++) {
-            for (let s = 0; s < screens.length; s++) {
-                if (screens[s] && screens[s].name === prefs[p])
-                    return screens[s];
-            }
-        }
-        return screens.length > 0 ? screens[0] : null;
-    }
+    readonly property ShellScreen targetScreen: ShellState.pickPreferredScreen(Config.bar.preferredMonitors)
 
     readonly property string monitorName: targetScreen ? targetScreen.name : ""
     readonly property real uiScale: Theme.scaleForScreen(targetScreen, monitorName)
@@ -81,7 +71,11 @@ PanelWindow {
         id: hideTimer
         interval: Math.max(400, Config.kiwi.osdHideMs)
         repeat: false
-        onTriggered: root.shown = false
+        onTriggered: {
+            root.shown = false;
+            if (ShellState.activeVerticalOsd === "kiwi")
+                ShellState.activeVerticalOsd = "";
+        }
     }
 
     Connections {
@@ -89,6 +83,7 @@ PanelWindow {
         function onOsdTriggered(reason) {
             if (ShellState.kiwiOpen || ShellState.locked)
                 return;
+            ShellState.activeVerticalOsd = "kiwi";
             root.lastReason = reason || "ceiling";
             root.shown = true;
             hideTimer.restart();
@@ -99,6 +94,18 @@ PanelWindow {
         target: ShellState
         function onKiwiOpenChanged() {
             if (ShellState.kiwiOpen) {
+                hideTimer.stop();
+                root.shown = false;
+            }
+        }
+        function onActiveVerticalOsdChanged() {
+            if (ShellState.activeVerticalOsd !== "kiwi" && root.shown) {
+                hideTimer.stop();
+                root.shown = false;
+            }
+        }
+        function onLockedChanged() {
+            if (ShellState.locked) {
                 hideTimer.stop();
                 root.shown = false;
             }

@@ -9,17 +9,7 @@ PanelWindow {
 
     property bool shown: false
 
-    readonly property ShellScreen targetScreen: {
-        const screens = Quickshell.screens;
-        const prefs = Config.bar.preferredMonitors;
-        for (let p = 0; p < prefs.length; p++) {
-            for (let s = 0; s < screens.length; s++) {
-                if (screens[s] && screens[s].name === prefs[p])
-                    return screens[s];
-            }
-        }
-        return screens.length > 0 ? screens[0] : null;
-    }
+    readonly property ShellScreen targetScreen: ShellState.pickPreferredScreen(Config.bar.preferredMonitors)
 
     readonly property string monitorName: targetScreen ? targetScreen.name : ""
     readonly property real uiScale: Theme.scaleForScreen(targetScreen, monitorName)
@@ -55,7 +45,11 @@ PanelWindow {
         id: hideTimer
         interval: Math.max(400, Config.audio.osdHideMs)
         repeat: false
-        onTriggered: root.shown = false
+        onTriggered: {
+            root.shown = false;
+            if (ShellState.activeVerticalOsd === "brightness")
+                ShellState.activeVerticalOsd = "";
+        }
     }
 
     Connections {
@@ -63,6 +57,7 @@ PanelWindow {
         function onOsdTriggered() {
             if (ShellState.powerPopupOpen || ShellState.locked)
                 return;
+            ShellState.activeVerticalOsd = "brightness";
             root.shown = true;
             hideTimer.restart();
         }
@@ -72,6 +67,18 @@ PanelWindow {
         target: ShellState
         function onPowerPopupOpenChanged() {
             if (ShellState.powerPopupOpen) {
+                hideTimer.stop();
+                root.shown = false;
+            }
+        }
+        function onActiveVerticalOsdChanged() {
+            if (ShellState.activeVerticalOsd !== "brightness" && root.shown) {
+                hideTimer.stop();
+                root.shown = false;
+            }
+        }
+        function onLockedChanged() {
+            if (ShellState.locked) {
                 hideTimer.stop();
                 root.shown = false;
             }

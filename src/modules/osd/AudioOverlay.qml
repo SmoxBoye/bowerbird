@@ -253,7 +253,7 @@ PanelWindow {
         }
     }
 
-    visible: shown
+    visible: shown && activeScreen !== null
     screen: activeScreen
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: !shown
@@ -268,6 +268,17 @@ PanelWindow {
         bottom: true
         left: true
         right: true
+    }
+
+    Connections {
+        target: Quickshell
+        function onScreensChanged() {
+            if (root.shown) {
+                root.activeScreen = ShellState.pickFocusedScreen();
+                if (!root.activeScreen)
+                    root.close();
+            }
+        }
     }
 
     Connections {
@@ -420,6 +431,7 @@ PanelWindow {
         radius: Math.round((Theme.radius + 4) * root.uiScale)
         border.width: 1
         border.color: root.pickerKind !== "" ? Theme.accent : Theme.muted
+        clip: true
 
         Behavior on border.color {
             ColorAnimation { duration: Theme.animFast }

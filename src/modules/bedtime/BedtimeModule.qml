@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
-import Quickshell.Hyprland
 import Quickshell.Wayland
 import qs.config
 import qs.services
@@ -9,27 +8,15 @@ import qs.services
 Scope {
     id: root
 
-    function findTargetScreen() {
-        const focusedName = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
-        const screens = Quickshell.screens;
-        if (focusedName) {
-            for (let i = 0; i < screens.length; i++) {
-                if (screens[i] && screens[i].name === focusedName)
-                    return screens[i];
-            }
-        }
-        return screens.length > 0 ? screens[0] : null;
-    }
-
     // 1. Periodic non-focus-stealing quip banner at top-center of focused screen
     PanelWindow {
         id: bannerWindow
 
-        property ShellScreen activeScreen: root.findTargetScreen()
+        property ShellScreen activeScreen: ShellState.pickFocusedScreen()
         readonly property string monitorName: activeScreen ? activeScreen.name : ""
         readonly property real uiScale: Theme.scaleForScreen(activeScreen, monitorName)
 
-        visible: Bedtime.bannerVisible
+        visible: Bedtime.bannerVisible && !ShellState.locked && activeScreen !== null
         screen: activeScreen
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
@@ -44,10 +31,17 @@ Scope {
         implicitHeight: Math.max(1, bannerCard.implicitHeight)
 
         Connections {
+            target: Quickshell
+            function onScreensChanged() {
+                bannerWindow.activeScreen = ShellState.pickFocusedScreen();
+            }
+        }
+
+        Connections {
             target: Bedtime
             function onBannerVisibleChanged() {
                 if (Bedtime.bannerVisible)
-                    bannerWindow.activeScreen = root.findTargetScreen();
+                    bannerWindow.activeScreen = ShellState.pickFocusedScreen();
             }
         }
 
@@ -98,6 +92,7 @@ Scope {
                         Layout.maximumWidth: Math.round(520 * bannerWindow.uiScale)
                         wrapMode: Text.WordWrap
                         text: Bedtime.currentQuip
+                        textFormat: Text.PlainText
                         color: Theme.fg
                         font {
                             family: Theme.fontFamily
@@ -142,7 +137,7 @@ Scope {
 
     // 2. Periodic click-through screen-edge pulse after 23:00 (a few seconds every few minutes)
     Variants {
-        model: Bedtime.vignetteVisible ? Quickshell.screens : []
+        model: (Bedtime.vignetteVisible && !ShellState.locked) ? Quickshell.screens : []
 
         PanelWindow {
             id: vignetteWindow

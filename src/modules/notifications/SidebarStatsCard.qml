@@ -10,7 +10,7 @@ Rectangle {
 
     signal audioRequested()
 
-    visible: Config.stats.showCpu || Config.stats.showMem || Config.stats.showCpuTemp
+    visible: Config.stats.showCpu || Config.stats.showMem || (Config.stats.showCpuTemp && SystemStats.cpuTemp >= 0)
         || Config.stats.showMouseBattery || Config.stats.showHeadsetBattery
         || (Config.stats.showLaptopBattery && Power.hasLaptopBattery)
     implicitHeight: statsOverviewCol.implicitHeight + Math.round(16 * uiScale)
@@ -31,7 +31,7 @@ Rectangle {
 
         // CPU / RAM / Temp row (always live inside sidebar)
         RowLayout {
-            visible: Config.stats.showCpu || Config.stats.showMem || Config.stats.showCpuTemp
+            visible: Config.stats.showCpu || Config.stats.showMem || (Config.stats.showCpuTemp && SystemStats.cpuTemp >= 0)
             Layout.fillWidth: true
             spacing: Math.round(8 * root.uiScale)
 

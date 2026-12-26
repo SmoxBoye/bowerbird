@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
-import Quickshell.Hyprland
 import Quickshell.Wayland
 import qs.config
 import qs.services
@@ -9,7 +8,7 @@ import qs.services
 PanelWindow {
     id: root
 
-    property ShellScreen activeScreen: findTargetScreen()
+    property ShellScreen activeScreen: ShellState.pickFocusedScreen()
     readonly property string monitorName: activeScreen ? activeScreen.name : ""
     readonly property real uiScale: Theme.scaleForScreen(activeScreen, monitorName)
 
@@ -17,18 +16,6 @@ PanelWindow {
     readonly property bool isFinal: !!(alert && alert.tier === "final")
     readonly property bool isCritical: !!(alert && alert.critical)
     readonly property color accentColor: isCritical ? Theme.red : Theme.yellow
-
-    function findTargetScreen() {
-        const focusedName = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
-        const screens = Quickshell.screens;
-        if (focusedName) {
-            for (let i = 0; i < screens.length; i++) {
-                if (screens[i] && screens[i].name === focusedName)
-                    return screens[i];
-            }
-        }
-        return screens.length > 0 ? screens[0] : null;
-    }
 
     visible: Power.alertVisible && !ShellState.locked && activeScreen !== null
     screen: activeScreen
@@ -49,14 +36,14 @@ PanelWindow {
         target: Power
         function onAlertVisibleChanged() {
             if (Power.alertVisible)
-                root.activeScreen = root.findTargetScreen();
+                root.activeScreen = ShellState.pickFocusedScreen();
         }
     }
 
     Connections {
         target: Quickshell
         function onScreensChanged() {
-            root.activeScreen = root.findTargetScreen();
+            root.activeScreen = ShellState.pickFocusedScreen();
         }
     }
 

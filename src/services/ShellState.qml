@@ -27,6 +27,7 @@ Singleton {
     property bool locked: false
     property bool lockSecure: false
     property bool lockWithGrace: false
+    property string activeVerticalOsd: ""
 
     function toggleLauncher() {
         const next = !launcherOpen;
@@ -151,6 +152,18 @@ Singleton {
             for (let i = 0; i < screens.length; i++) {
                 if (screens[i] && screens[i].name === focusedName)
                     return screens[i];
+            }
+        }
+        return screens.length > 0 ? screens[0] : null;
+    }
+
+    function pickPreferredScreen(preferredMonitors) {
+        const screens = Quickshell.screens;
+        const prefs = preferredMonitors || [];
+        for (let p = 0; p < prefs.length; p++) {
+            for (let s = 0; s < screens.length; s++) {
+                if (screens[s] && screens[s].name === prefs[p])
+                    return screens[s];
             }
         }
         return screens.length > 0 ? screens[0] : null;

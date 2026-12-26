@@ -131,7 +131,7 @@ PanelWindow {
         onTriggered: root.grabbingFocus = false
     }
 
-    visible: shown
+    visible: shown && activeScreen !== null
     screen: activeScreen
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: !slideOpen
@@ -146,6 +146,17 @@ PanelWindow {
         bottom: true
         left: true
         right: true
+    }
+
+    Connections {
+        target: Quickshell
+        function onScreensChanged() {
+            if (root.shown) {
+                root.activeScreen = ShellState.pickFocusedScreen();
+                if (!root.activeScreen)
+                    root.close();
+            }
+        }
     }
 
     Connections {
@@ -556,6 +567,7 @@ PanelWindow {
                     MediaCard {
                         Layout.fillWidth: true
                         uiScale: root.uiScale
+                        timerActive: root.shown
                     }
 
                     SidebarStatsCard {
