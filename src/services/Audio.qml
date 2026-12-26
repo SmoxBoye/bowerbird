@@ -445,15 +445,20 @@ Singleton {
     function moveStreamToSink(streamNode, sinkNode) {
         if (!streamNode || !sinkNode)
             return;
+        const streamId = String(streamNode.id);
+        if (!/^\d+$/.test(streamId))
+            return;
         const props = sinkNode.properties || {};
         const target = props["object.serial"]
             ? String(props["object.serial"])
             : (sinkNode.name ? String(sinkNode.name) : String(sinkNode.id));
+        if (!target || target.startsWith("-"))
+            return;
         Quickshell.execDetached([
             "sh", "-c",
             "pw-metadata -n default -d \"$1\" target.node >/dev/null 2>&1; pw-metadata -n default \"$1\" target.object \"$2\" >/dev/null 2>&1",
             "_",
-            String(streamNode.id),
+            streamId,
             target
         ]);
     }
@@ -461,11 +466,14 @@ Singleton {
     function resetStreamSink(streamNode) {
         if (!streamNode)
             return;
+        const streamId = String(streamNode.id);
+        if (!/^\d+$/.test(streamId))
+            return;
         Quickshell.execDetached([
             "sh", "-c",
             "pw-metadata -n default -d \"$1\" target.object >/dev/null 2>&1; pw-metadata -n default -d \"$1\" target.node >/dev/null 2>&1",
             "_",
-            String(streamNode.id)
+            streamId
         ]);
     }
 

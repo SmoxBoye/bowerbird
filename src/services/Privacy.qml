@@ -91,8 +91,7 @@ Singleton {
             || mediaName.includes("xdph")
             || mediaName.includes("monitor")
             || mediaName.includes("window")
-            || mediaName.includes("cast")
-            || isVideoSrc;
+            || mediaName.includes("cast");
     }
 
     function pushUnique(arr, label) {
@@ -123,7 +122,9 @@ Singleton {
             const m = mons[i];
             if (!m || !m.name)
                 continue;
-            if (haystack.indexOf(m.name) !== -1)
+            const escaped = String(m.name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const re = new RegExp("(^|[^A-Za-z0-9_-])" + escaped + "($|[^A-Za-z0-9_-])");
+            if (re.test(haystack))
                 pushUnique(out, m.name);
         }
     }
@@ -224,7 +225,7 @@ Singleton {
         }
 
         const defaultMuted = !!(Pipewire.defaultAudioSource && Pipewire.defaultAudioSource.audio && Pipewire.defaultAudioSource.audio.muted);
-        const allMuted = micSourcesCount > 0 ? (micSourcesMuted === micSourcesCount || defaultMuted) : defaultMuted;
+        const allMuted = micSourcesCount > 0 ? (micSourcesMuted === micSourcesCount) : defaultMuted;
 
         return {
             micApps: mic,

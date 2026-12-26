@@ -112,7 +112,9 @@ Singleton {
         const mins = now.getHours() * 60 + now.getMinutes();
         const lowMins = Config.bedtime.lowHealthHour * 60 + Config.bedtime.lowHealthMinute;
         const endMins = Config.bedtime.endHour * 60;
-        return mins >= lowMins || mins < endMins;
+        return lowMins < endMins
+            ? (mins >= lowMins && mins < endMins)
+            : (mins >= lowMins || mins < endMins);
     }
 
     readonly property bool dismissedTonight: stateAdapter.dismissedNightKey === currentNightKey && currentNightKey !== ""
@@ -124,9 +126,10 @@ Singleton {
         const now = clock.date;
         const mins = now.getHours() * 60 + now.getMinutes();
         const startMins = Config.bedtime.startHour * 60 + Config.bedtime.startMinute;
+        const elapsedSinceStart = (mins - startMins + 1440) % 1440;
         const pool = inLowHealthWindow
             ? _lowHealthQuips
-            : ((mins >= startMins + 30 || mins < Config.bedtime.endHour * 60) ? _sassyQuips : _gentleQuips);
+            : (elapsedSinceStart >= 30 ? _sassyQuips : _gentleQuips);
 
         if (pool.length === 0)
             return "Go to bed!";
@@ -189,10 +192,8 @@ Singleton {
 
     onActiveChanged: {
         if (active) {
-            nudgeTimer.restart();
             triggerNudge();
         } else {
-            nudgeTimer.stop();
             bannerVisible = false;
             bannerHideTimer.stop();
             vignetteVisible = false;
@@ -202,10 +203,8 @@ Singleton {
 
     onLowHealthChanged: {
         if (lowHealth) {
-            vignetteTimer.restart();
             triggerVignette();
         } else {
-            vignetteTimer.stop();
             vignetteVisible = false;
             vignetteHideTimer.stop();
         }

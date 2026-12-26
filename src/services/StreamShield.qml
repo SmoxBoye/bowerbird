@@ -205,7 +205,7 @@ Singleton {
     }
 
     function _setNoScreenShare(addr, enabled) {
-        if (!addr)
+        if (!addr || !/^0x[0-9a-f]+$/i.test(addr))
             return;
         const val = enabled ? "1" : "0";
         if (Workspaces.useLua) {
@@ -346,8 +346,20 @@ Singleton {
     onCompiledRulesChanged: scheduleReconcile(false)
 
     Connections {
+        target: Workspaces
+        function onUseLuaChanged() {
+            if (Workspaces.useLua) {
+                root._shieldedMap = ({});
+                root.scheduleReconcile(true);
+            }
+        }
+    }
+
+    Connections {
         target: Hyprland
         function onRawEvent(event) {
+            if (!root.active && root.shieldedCount === 0)
+                return;
             if (!event || !event.name)
                 return;
             const n = event.name;

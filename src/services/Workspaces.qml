@@ -167,6 +167,8 @@ Singleton {
                     if (!win || !win.address)
                         continue;
                     const addr = win.address.startsWith("0x") ? win.address : ("0x" + win.address);
+                    if (!/^0x[0-9a-f]+$/i.test(addr))
+                        continue;
                     Hyprland.dispatch("movetoworkspacesilent " + newId + ",address:" + addr);
                 }
                 Hyprland.dispatch("moveworkspacetomonitor " + newId + " " + targetMonitor);

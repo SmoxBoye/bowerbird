@@ -9,6 +9,9 @@ Singleton {
     id: root
 
     property bool available: false
+    property bool _checkedBinary: false
+    property bool _binaryPresent: true
+    property string _queuedSwitchFlag: ""
     property string currentId: "keyboard-se"
     // Temporarily pause Japanese IME while keyboard-driven overlays (launcher /
     // hjkl audio sliders) are open so commands and hjkl keys always arrive as
@@ -56,10 +59,14 @@ Singleton {
     }
 
     function _runSwitch(flag, optimisticId) {
-        if (switchProc.running)
-            switchProc.running = false;
+        if (!_binaryPresent)
+            return;
         if (optimisticId)
             currentId = optimisticId;
+        if (switchProc.running) {
+            _queuedSwitchFlag = flag;
+            return;
+        }
         switchProc.command = ["fcitx5-remote", flag];
         switchProc.running = true;
     }
@@ -83,7 +90,7 @@ Singleton {
 
     Process {
         id: pollProc
-        command: ["sh", "-c", "command -v fcitx5-remote >/dev/null 2>&1 && fcitx5-remote -n"]
+        command: ["sh", "-c", "command -v fcitx5-remote >/dev/null 2>&1 || exit 127; fcitx5-remote -n"]
 
         stdout: StdioCollector {
             waitForEnd: true
@@ -97,21 +104,38 @@ Singleton {
         }
 
         onExited: exitCode => {
-            if (exitCode !== 0) {
+            root._checkedBinary = true;
+            if (exitCode === 127) {
+                root._binaryPresent = false;
                 root.available = false;
                 root.currentId = "keyboard-se";
+            } else if (exitCode !== 0) {
+                root._binaryPresent = true;
+                root.available = false;
+                root.currentId = "keyboard-se";
+            } else {
+                root._binaryPresent = true;
             }
         }
     }
 
     Process {
         id: switchProc
-        onExited: root.refresh()
+        onExited: {
+            if (root._queuedSwitchFlag.length > 0) {
+                const nextFlag = root._queuedSwitchFlag;
+                root._queuedSwitchFlag = "";
+                switchProc.command = ["fcitx5-remote", nextFlag];
+                switchProc.running = true;
+            } else {
+                root.refresh();
+            }
+        }
     }
 
     Timer {
         interval: 1000
-        running: true
+        running: root._binaryPresent && !ShellState.locked && (Config.bar.showInputMethod || Config.modules.lock || !root._checkedBinary)
         repeat: true
         triggeredOnStart: true
         onTriggered: root.refresh()

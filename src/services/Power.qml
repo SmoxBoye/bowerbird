@@ -222,17 +222,20 @@ Singleton {
     }
 
     function _evaluateDevice(device, available, charging, percent, labelName, currentTier) {
-        if (!Config.stats.batteryAlerts || !available || percent < 0)
+        if (!Config.stats.batteryAlerts || !available)
             return currentTier;
-
-        const lowTh = Math.max(1, Config.stats.batteryLowThreshold);
-        const critTh = Math.max(1, Math.min(lowTh, Config.stats.batteryCriticalThreshold));
-        const finalTh = Math.max(0, Math.min(critTh, Config.stats.batteryFinalThreshold));
 
         if (charging) {
             _dismissForDevice(device);
             return 0;
         }
+
+        if (percent < 0)
+            return currentTier;
+
+        const lowTh = Math.max(1, Config.stats.batteryLowThreshold);
+        const critTh = Math.max(1, Math.min(lowTh, Config.stats.batteryCriticalThreshold));
+        const finalTh = Math.max(0, Math.min(critTh, Config.stats.batteryFinalThreshold));
 
         // Hysteresis reset once battery recovers well above threshold
         let tier = currentTier;
@@ -502,7 +505,10 @@ Singleton {
     onHasLaptopBatteryChanged: {
         _checkLaptopAlerts();
         _sampleLaptopDischarge();
+        _syncAutoPowerSaver();
     }
+
+    Component.onCompleted: Qt.callLater(() => _syncAutoPowerSaver())
 
     Timer {
         id: laptopEtaTimer

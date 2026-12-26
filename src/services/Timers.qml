@@ -198,7 +198,7 @@ Singleton {
         const path = Config.timers.soundPath || "/run/current-system/sw/share/sounds/freedesktop/stereo/complete.oga";
         if (!path)
             return;
-        Quickshell.execDetached(["sh", "-c", "[ -r \"$1\" ] && command -v pw-play >/dev/null 2>&1 && pw-play \"$1\"", "bowerbird-chime", path]);
+        Quickshell.execDetached(["sh", "-c", "[ -r \"$1\" ] && command -v pw-play >/dev/null 2>&1 && pw-play -- \"$1\"", "bowerbird-chime", path]);
     }
 
     function _onTimerFinished(t) {

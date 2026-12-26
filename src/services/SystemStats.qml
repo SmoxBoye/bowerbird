@@ -127,7 +127,7 @@ Singleton {
 
     Timer {
         interval: Math.max(250, Config.stats.pollIntervalMs)
-        running: Config.stats.showCpu || Config.stats.showMem || Config.stats.showCpuTemp
+        running: !ShellState.locked && (Config.stats.showCpu || Config.stats.showMem || Config.stats.showCpuTemp)
         repeat: true
         triggeredOnStart: true
 

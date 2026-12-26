@@ -432,7 +432,7 @@ Singleton {
             return;
         vpnError = "";
         vpnBusy = true;
-        vpnActionProc.command = ["nmcli", "connection", "up", conn.uuid || conn.name];
+        vpnActionProc.command = ["nmcli", "connection", "up", conn.uuid ? "uuid" : "id", conn.uuid || conn.name];
         vpnActionProc.running = true;
     }
 
@@ -442,9 +442,9 @@ Singleton {
         vpnError = "";
         vpnBusy = true;
         if (conn.isWifiman && conn.device)
-            vpnActionProc.command = ["nmcli", "device", "disconnect", conn.device];
+            vpnActionProc.command = ["nmcli", "device", "disconnect", "--", conn.device];
         else
-            vpnActionProc.command = ["nmcli", "connection", "down", conn.uuid || conn.name];
+            vpnActionProc.command = ["nmcli", "connection", "down", conn.uuid ? "uuid" : "id", conn.uuid || conn.name];
         vpnActionProc.running = true;
     }
 
@@ -459,10 +459,6 @@ Singleton {
                 return;
             }
         }
-    }
-
-    function launchWifiman() {
-        wifimanLaunchProc.running = true;
     }
 
     Process {
@@ -538,16 +534,11 @@ Singleton {
         }
     }
 
-    Process {
-        id: wifimanLaunchProc
-        command: ["wifiman-desktop"]
-    }
-
     Timer {
         interval: (ShellState.networkOpen || ShellState.notificationsOpen)
             ? 3000
             : Math.max(4000, Config.network.vpnPollIntervalMs)
-        running: true
+        running: root.networkingAvailable && !ShellState.locked
         repeat: true
         triggeredOnStart: true
         onTriggered: root.refreshVpn()
