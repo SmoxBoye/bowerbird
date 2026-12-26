@@ -2,6 +2,7 @@ pragma Singleton
 
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import qs.config
 
@@ -55,6 +56,12 @@ Singleton {
     property bool _checkedOnce: false
     property bool _telemetrySubcmdSupported: true
 
+    readonly property bool focusedFullscreen: !!(Hyprland.focusedWorkspace && Hyprland.focusedWorkspace.hasFullscreen)
+    // Poll live telemetry (glReadPixels) when KiwiOverlay is open or while Kiwi is active on the desktop
+    // so KiwiPill can reflect live dimming/flashes, while automatically pausing during fullscreen games.
+    readonly property bool wantLiveTelemetry: ShellState.kiwiOpen
+        || (available && enabled && Config.bar.showKiwi && !focusedFullscreen)
+
     function _enqueueCmd(subcmd, arg) {
         const cmd = ["hyprctl", "kiwi", subcmd];
         if (arg !== undefined && arg !== null && String(arg).length > 0) {
@@ -78,7 +85,7 @@ Singleton {
     function refresh(withTelemetry) {
         if (statusProc.running)
             return;
-        const wantTelemetry = ((withTelemetry === undefined) ? ShellState.kiwiOpen : !!withTelemetry) && _telemetrySubcmdSupported;
+        const wantTelemetry = ((withTelemetry === undefined) ? wantLiveTelemetry : !!withTelemetry) && _telemetrySubcmdSupported;
         statusProc.requestedTelemetry = wantTelemetry;
         statusProc.command = wantTelemetry ? ["hyprctl", "-j", "kiwi", "telemetry"] : ["hyprctl", "-j", "kiwi"];
         statusProc.running = true;
@@ -315,20 +322,23 @@ Singleton {
             if (root._pendingQueue.length > 0)
                 root._drainQueue();
             else
-                root.refresh(ShellState.kiwiOpen);
+                root.refresh();
         }
     }
 
-    // Only poll telemetry (glReadPixels) when KiwiOverlay is actually open.
-    // When closed, poll lightweight status infrequently if loaded, and stop completely if unloaded or locked.
+    // Poll fast with telemetry while overlay is open, at normal cadence with telemetry while Kiwi is
+    // enabled on desktop (for live green/yellow pill state), drop to lightweight status during fullscreen
+    // games or when Kiwi is off, and stop completely when Kiwi is unloaded or screen is locked.
     Timer {
         id: pollTimer
         interval: ShellState.kiwiOpen
             ? Math.max(150, Config.kiwi.overlayPollIntervalMs)
-            : Math.max(3000, Config.kiwi.pollIntervalMs * 4)
+            : (root.wantLiveTelemetry
+                ? Math.max(650, Config.kiwi.pollIntervalMs)
+                : Math.max(4000, Config.kiwi.pollIntervalMs * 4))
         running: !ShellState.locked && (ShellState.kiwiOpen || root.available || !root._checkedOnce)
         repeat: true
         triggeredOnStart: true
-        onTriggered: root.refresh(ShellState.kiwiOpen)
+        onTriggered: root.refresh()
     }
 }
