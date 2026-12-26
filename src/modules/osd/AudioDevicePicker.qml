@@ -85,6 +85,7 @@ Rectangle {
                         text: devRow.isFollowDefault
                             ? "Follow default output"
                             : Audio.displayName(devRow.modelData, "Device")
+                        textFormat: Text.PlainText
                         color: devRow.isFollowDefault
                             ? (devRow.isFocused ? Theme.fg : Theme.muted)
                             : (devRow.isCurrent ? Theme.green : (devRow.isFocused ? Theme.fg : Theme.blue))

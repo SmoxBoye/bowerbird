@@ -30,7 +30,7 @@ PanelWindow {
         return screens.length > 0 ? screens[0] : null;
     }
 
-    visible: Power.alertVisible && activeScreen !== null
+    visible: Power.alertVisible && !ShellState.locked && activeScreen !== null
     screen: activeScreen
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
@@ -50,6 +50,13 @@ PanelWindow {
         function onAlertVisibleChanged() {
             if (Power.alertVisible)
                 root.activeScreen = root.findTargetScreen();
+        }
+    }
+
+    Connections {
+        target: Quickshell
+        function onScreensChanged() {
+            root.activeScreen = root.findTargetScreen();
         }
     }
 
@@ -117,6 +124,7 @@ PanelWindow {
                                     : (root.isCritical ? "CRITICAL BATTERY  ·  " : "LOW BATTERY  ·  ")))
                             + root.alert.name.toUpperCase() + "  ·  " + root.alert.percent + "%")
                         : ""
+                    textFormat: Text.PlainText
                     color: root.accentColor
                     font {
                         family: Theme.fontFamily
@@ -129,6 +137,7 @@ PanelWindow {
                     Layout.maximumWidth: Math.round(620 * root.uiScale)
                     wrapMode: Text.WordWrap
                     text: root.alert ? root.alert.quip : ""
+                    textFormat: Text.PlainText
                     color: Theme.fg
                     font {
                         family: Theme.fontFamily
@@ -160,11 +169,6 @@ PanelWindow {
                 HoverHandler {
                     id: dismissHover
                     cursorShape: Qt.PointingHandCursor
-                }
-
-                TapHandler {
-                    acceptedButtons: Qt.LeftButton
-                    onTapped: Power.dismissAlert()
                 }
             }
         }

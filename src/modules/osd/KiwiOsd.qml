@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
 import qs.config
@@ -55,7 +54,7 @@ PanelWindow {
         return Kiwi.enabled ? "󰃟" : "󰃞";
     }
 
-    visible: targetScreen !== null && (shown || card.opacity > 0.01) && !ShellState.kiwiOpen
+    visible: targetScreen !== null && (shown || card.opacity > 0.01) && !ShellState.kiwiOpen && !ShellState.locked
     screen: targetScreen
 
     WlrLayershell.layer: WlrLayer.Overlay
@@ -88,7 +87,7 @@ PanelWindow {
     Connections {
         target: Kiwi
         function onOsdTriggered(reason) {
-            if (ShellState.kiwiOpen)
+            if (ShellState.kiwiOpen || ShellState.locked)
                 return;
             root.lastReason = reason || "ceiling";
             root.shown = true;
@@ -106,83 +105,15 @@ PanelWindow {
         }
     }
 
-    Rectangle {
+    VerticalOsdCard {
         id: card
-        anchors.fill: parent
-        radius: Math.round((Theme.radius + 6) * root.uiScale)
-        color: Theme.bg
-        border.width: 1
-        border.color: Kiwi.enabled ? root.accentColor : Theme.muted
-        opacity: root.shown ? 0.96 : 0.0
-
-        Behavior on opacity {
-            NumberAnimation {
-                duration: root.shown ? 100 : 220
-                easing.type: Easing.OutCubic
-            }
-        }
-
-        ColumnLayout {
-            anchors {
-                fill: parent
-                topMargin: Math.round(12 * root.uiScale)
-                bottomMargin: Math.round(12 * root.uiScale)
-                leftMargin: Math.round(8 * root.uiScale)
-                rightMargin: Math.round(8 * root.uiScale)
-            }
-            spacing: Math.round(10 * root.uiScale)
-
-            Text {
-                Layout.alignment: Qt.AlignHCenter
-                text: root.topLabel
-                color: Kiwi.enabled ? Theme.fg : Theme.muted
-                font {
-                    family: Theme.fontFamily
-                    pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
-                    bold: true
-                }
-            }
-
-            Rectangle {
-                Layout.alignment: Qt.AlignHCenter
-                Layout.fillHeight: true
-                implicitWidth: Math.round(8 * root.uiScale)
-                radius: Math.round(4 * root.uiScale)
-                color: Theme.surface
-                clip: true
-
-                Rectangle {
-                    anchors {
-                        left: parent.left
-                        right: parent.right
-                        bottom: parent.bottom
-                    }
-                    height: Math.round(parent.height * (Kiwi.enabled ? root.fillRatio : 0))
-                    radius: parent.radius
-                    color: root.accentColor
-
-                    Behavior on height {
-                        NumberAnimation {
-                            duration: 85
-                            easing.type: Easing.OutCubic
-                        }
-                    }
-
-                    Behavior on color {
-                        ColorAnimation { duration: Theme.animFast }
-                    }
-                }
-            }
-
-            Text {
-                Layout.alignment: Qt.AlignHCenter
-                text: root.iconGlyph
-                color: root.accentColor
-                font {
-                    family: Theme.fontFamily
-                    pixelSize: Math.round((Theme.fontSize + 4) * root.uiScale)
-                }
-            }
-        }
+        uiScale: root.uiScale
+        shown: root.shown
+        labelText: root.topLabel
+        labelColor: Kiwi.enabled ? Theme.fg : Theme.muted
+        iconGlyph: root.iconGlyph
+        accentColor: root.accentColor
+        cardBorderColor: Kiwi.enabled ? root.accentColor : Theme.muted
+        fillRatio: Kiwi.enabled ? root.fillRatio : 0
     }
 }

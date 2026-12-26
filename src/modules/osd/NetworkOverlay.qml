@@ -3,7 +3,6 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Networking as QsNet
-import Quickshell.Bluetooth
 import qs.config
 import qs.services
 
@@ -17,7 +16,6 @@ PanelWindow {
     property string currentTab: "wifi"
     property int selectedIndex: 0
     property var passwordTarget: null
-    property bool showPassword: false
 
     readonly property string monitorName: activeScreen ? activeScreen.name : ""
     readonly property real uiScale: Theme.scaleForScreen(activeScreen, monitorName)
@@ -44,6 +42,13 @@ PanelWindow {
         if (currentTab === "bluetooth") return btList.length;
         if (currentTab === "vpn") return vpnList.length;
         return 0;
+    }
+
+    onActiveListCountChanged: {
+        if (activeListCount <= 0)
+            selectedIndex = 0;
+        else if (selectedIndex >= activeListCount)
+            selectedIndex = activeListCount - 1;
     }
 
     function _resolveInitialTab(requested) {
@@ -87,8 +92,7 @@ PanelWindow {
                 break;
             }
         }
-        const nextIdx = (idx + delta + tabs.length) % tabs.length;
-        switchTab(tabs[nextIdx].id);
+        switchTab(tabs[(idx + delta + tabs.length) % tabs.length].id);
     }
 
     function open() {
@@ -106,78 +110,68 @@ PanelWindow {
             Network.setWifiScan(true);
         Network.refreshVpn();
         keyTarget.forceActiveFocus();
-        Qt.callLater(() => keyTarget.forceActiveFocus());
+        Qt.callLater(() => {
+            if (root.shown)
+                keyTarget.forceActiveFocus();
+        });
     }
 
     function close() {
+        if (!shown && !ShellState.networkOpen)
+            return;
         releaseFocusGrabTimer.stop();
         grabbingFocus = false;
         cancelPassword();
         Network.stopAllScanning();
+        shown = false;
         if (ShellState.networkOpen)
             ShellState.networkOpen = false;
-        shown = false;
     }
 
     function promptPassword(net) {
         passwordTarget = net;
-        showPassword = false;
-        passwordInput.text = "";
         Network.clearWifiError();
-        passwordInput.forceActiveFocus();
-        Qt.callLater(() => passwordInput.forceActiveFocus());
+        passwordBar.focusInput();
     }
 
     function cancelPassword() {
         passwordTarget = null;
-        showPassword = false;
-        if (passwordInput)
-            passwordInput.text = "";
+        if (passwordBar)
+            passwordBar.clearInput();
         if (shown)
             keyTarget.forceActiveFocus();
-    }
-
-    function submitPassword() {
-        if (!passwordTarget)
-            return;
-        const psk = passwordInput.text;
-        if (!psk || psk.length === 0)
-            return;
-        const target = passwordTarget;
-        passwordTarget = null;
-        showPassword = false;
-        passwordInput.text = "";
-        Network.connectWifiWithPassword(target, psk);
-        keyTarget.forceActiveFocus();
     }
 
     function activateWifiRow(net) {
         if (!net)
             return;
-        if (net.connected || net.state === QsNet.ConnectionState.Connecting) {
+        if (net.connected || net.state === QsNet.ConnectionState.Connecting)
             Network.disconnectWifi(net);
-        } else if (Network.wifiNeedsPassword(net)) {
+        else if (Network.wifiNeedsPassword(net))
             promptPassword(net);
-        } else {
+        else
             Network.connectWifi(net);
-        }
+    }
+
+    function activateVpnRow(conn) {
+        if (!conn)
+            return;
+        if (conn.active)
+            Network.disconnectVpn(conn);
+        else if (!conn.isWifiman)
+            Network.connectVpn(conn);
     }
 
     function activateSelectedRow() {
         if (activeListCount <= 0)
             return;
         const idx = Math.max(0, Math.min(selectedIndex, activeListCount - 1));
-        if (currentTab === "wifi") {
+        if (currentTab === "wifi")
             activateWifiRow(wifiList[idx]);
-        } else if (currentTab === "bluetooth") {
+        else if (currentTab === "bluetooth")
             Network.connectOrPairBluetooth(btList[idx]);
-        } else if (currentTab === "vpn") {
-            const c = vpnList[idx];
-            if (c.active)
-                Network.disconnectVpn(c);
-            else if (!c.isWifiman)
-                Network.connectVpn(c);
-        }
+        else if (currentTab === "vpn")
+            activateVpnRow(vpnList[idx]);
     }
 
     function moveSelection(delta) {
@@ -200,7 +194,7 @@ PanelWindow {
         onTriggered: root.grabbingFocus = false
     }
 
-    visible: shown
+    visible: shown && activeScreen !== null
     screen: activeScreen
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: !shown
@@ -218,6 +212,17 @@ PanelWindow {
     }
 
     Connections {
+        target: Quickshell
+        function onScreensChanged() {
+            if (root.shown) {
+                root.activeScreen = ShellState.pickFocusedScreen();
+                if (!root.activeScreen)
+                    root.close();
+            }
+        }
+    }
+
+    Connections {
         target: ShellState
         function onNetworkOpenChanged() {
             if (ShellState.networkOpen)
@@ -229,6 +234,11 @@ PanelWindow {
             if (root.shown && ShellState.networkTab && ShellState.networkTab !== root.currentTab)
                 root.switchTab(ShellState.networkTab);
         }
+    }
+
+    Component.onCompleted: {
+        if (ShellState.networkOpen)
+            open();
     }
 
     Item {
@@ -243,44 +253,25 @@ PanelWindow {
             if (event.key === Qt.Key_Escape || event.key === Qt.Key_Q) {
                 root.close();
                 event.accepted = true;
-                return;
-            }
-            if (event.key === Qt.Key_Tab) {
+            } else if (event.key === Qt.Key_Tab) {
                 root.cycleTab((event.modifiers & Qt.ShiftModifier) ? -1 : 1);
                 event.accepted = true;
-                return;
-            }
-            if (event.key === Qt.Key_Backtab) {
+            } else if (event.key === Qt.Key_Backtab || event.key === Qt.Key_H || event.key === Qt.Key_Left) {
                 root.cycleTab(-1);
                 event.accepted = true;
-                return;
-            }
-            if (event.key === Qt.Key_H || event.key === Qt.Key_Left) {
-                root.cycleTab(-1);
-                event.accepted = true;
-                return;
-            }
-            if (event.key === Qt.Key_L || event.key === Qt.Key_Right) {
+            } else if (event.key === Qt.Key_L || event.key === Qt.Key_Right) {
                 root.cycleTab(1);
                 event.accepted = true;
-                return;
-            }
-            if (event.key === Qt.Key_J || event.key === Qt.Key_Down) {
+            } else if (event.key === Qt.Key_J || event.key === Qt.Key_Down) {
                 root.moveSelection(1);
                 event.accepted = true;
-                return;
-            }
-            if (event.key === Qt.Key_K || event.key === Qt.Key_Up) {
+            } else if (event.key === Qt.Key_K || event.key === Qt.Key_Up) {
                 root.moveSelection(-1);
                 event.accepted = true;
-                return;
-            }
-            if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
+            } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
                 root.activateSelectedRow();
                 event.accepted = true;
-                return;
-            }
-            if (event.key === Qt.Key_R) {
+            } else if (event.key === Qt.Key_R) {
                 if (root.currentTab === "wifi")
                     Network.setWifiScan(!Network.wifiScanning);
                 else if (root.currentTab === "bluetooth")
@@ -288,7 +279,6 @@ PanelWindow {
                 else if (root.currentTab === "vpn")
                     Network.refreshVpn();
                 event.accepted = true;
-                return;
             }
         }
     }
@@ -297,14 +287,12 @@ PanelWindow {
     Rectangle {
         anchors.fill: parent
         color: Qt.rgba(0, 0, 0, 0.35)
-
         MouseArea {
             anchors.fill: parent
             onClicked: root.close()
         }
     }
 
-    // Centered Tokyo Night Connectivity Card
     Rectangle {
         id: card
         anchors.centerIn: parent
@@ -314,6 +302,7 @@ PanelWindow {
         radius: Math.round((Theme.radius + 4) * root.uiScale)
         border.width: 1
         border.color: Theme.muted
+        clip: true
 
         readonly property int maxListHeight: Math.max(
             Math.round(180 * root.uiScale),
@@ -338,7 +327,7 @@ PanelWindow {
             }
             spacing: Math.round(10 * root.uiScale)
 
-            // --- Header: Tabs + Close hint ---
+            // --- Header: Tabs + Close ---
             RowLayout {
                 Layout.fillWidth: true
                 spacing: Math.round(8 * root.uiScale)
@@ -350,10 +339,7 @@ PanelWindow {
                     color: Theme.surface
 
                     RowLayout {
-                        anchors {
-                            fill: parent
-                            margins: Math.round(3 * root.uiScale)
-                        }
+                        anchors { fill: parent; margins: Math.round(3 * root.uiScale) }
                         spacing: Math.round(4 * root.uiScale)
 
                         Repeater {
@@ -383,10 +369,7 @@ PanelWindow {
                                     Text {
                                         text: tabBtn.modelData.icon
                                         color: tabBtn.active ? tabBtn.tabAccent : Theme.muted
-                                        font {
-                                            family: Theme.fontFamily
-                                            pixelSize: Math.round(Theme.fontSize * root.uiScale)
-                                        }
+                                        font { family: Theme.fontFamily; pixelSize: Math.round(Theme.fontSize * root.uiScale) }
                                     }
 
                                     Text {
@@ -400,11 +383,7 @@ PanelWindow {
                                     }
                                 }
 
-                                HoverHandler {
-                                    id: tabHover
-                                    cursorShape: Qt.PointingHandCursor
-                                }
-
+                                HoverHandler { id: tabHover; cursorShape: Qt.PointingHandCursor }
                                 TapHandler {
                                     acceptedButtons: Qt.LeftButton
                                     onTapped: root.switchTab(tabBtn.modelData.id)
@@ -424,21 +403,11 @@ PanelWindow {
                         anchors.centerIn: parent
                         text: "󰅖"
                         color: closeHover.hovered ? Theme.fg : Theme.muted
-                        font {
-                            family: Theme.fontFamily
-                            pixelSize: Math.round((Theme.fontSize + 1) * root.uiScale)
-                        }
+                        font { family: Theme.fontFamily; pixelSize: Math.round((Theme.fontSize + 1) * root.uiScale) }
                     }
 
-                    HoverHandler {
-                        id: closeHover
-                        cursorShape: Qt.PointingHandCursor
-                    }
-
-                    TapHandler {
-                        acceptedButtons: Qt.LeftButton
-                        onTapped: root.close()
-                    }
+                    HoverHandler { id: closeHover; cursorShape: Qt.PointingHandCursor }
+                    TapHandler { acceptedButtons: Qt.LeftButton; onTapped: root.close() }
                 }
             }
 
@@ -447,7 +416,7 @@ PanelWindow {
                 Layout.fillWidth: true
                 spacing: Math.round(8 * root.uiScale)
 
-                // Wi-Fi action controls
+                // Wi-Fi controls
                 Rectangle {
                     visible: root.currentTab === "wifi" && Network.hasWifi
                     implicitHeight: Math.round(32 * root.uiScale)
@@ -463,20 +432,17 @@ PanelWindow {
                         id: wifiToggleRow
                         anchors.centerIn: parent
                         spacing: Math.round(6 * root.uiScale)
-
                         Text {
                             text: Network.wifiEnabled ? "󰤨" : "󰤮"
                             color: Network.wifiEnabled ? Theme.blue : Theme.muted
                             font { family: Theme.fontFamily; pixelSize: Math.round(Theme.fontSize * root.uiScale) }
                         }
-
                         Text {
                             text: Network.wifiEnabled ? "Wi-Fi On" : "Wi-Fi Off"
                             color: Network.wifiEnabled ? Theme.blue : Theme.fg
                             font { family: Theme.fontFamily; pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale); bold: true }
                         }
                     }
-
                     HoverHandler { id: wifiPowerHover; cursorShape: Qt.PointingHandCursor }
                     TapHandler { acceptedButtons: Qt.LeftButton; onTapped: Network.toggleWifi() }
                 }
@@ -496,25 +462,21 @@ PanelWindow {
                         id: wifiScanRow
                         anchors.centerIn: parent
                         spacing: Math.round(6 * root.uiScale)
-
                         Text {
                             text: "󰑐"
                             color: Network.wifiScanning ? Theme.accent : Theme.fg
                             font { family: Theme.fontFamily; pixelSize: Math.round(Theme.fontSize * root.uiScale) }
                         }
-
                         Text {
                             text: Network.wifiScanning ? "Scanning…" : "Scan"
                             color: Network.wifiScanning ? Theme.accent : Theme.fg
                             font { family: Theme.fontFamily; pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale); bold: true }
                         }
                     }
-
                     HoverHandler { id: wifiScanHover; cursorShape: Qt.PointingHandCursor }
                     TapHandler { acceptedButtons: Qt.LeftButton; onTapped: Network.setWifiScan(!Network.wifiScanning) }
                 }
 
-                // Ethernet status badge on Wi-Fi tab
                 Rectangle {
                     visible: root.currentTab === "wifi" && Network.wiredConnected
                     implicitHeight: Math.round(32 * root.uiScale)
@@ -541,7 +503,7 @@ PanelWindow {
                     }
                 }
 
-                // Bluetooth action controls
+                // Bluetooth controls
                 Rectangle {
                     visible: root.currentTab === "bluetooth" && Network.hasBluetooth
                     implicitHeight: Math.round(32 * root.uiScale)
@@ -557,20 +519,17 @@ PanelWindow {
                         id: btToggleRow
                         anchors.centerIn: parent
                         spacing: Math.round(6 * root.uiScale)
-
                         Text {
                             text: Network.bluetoothEnabled ? "󰂯" : "󰂲"
                             color: Network.bluetoothEnabled ? Theme.accent : Theme.muted
                             font { family: Theme.fontFamily; pixelSize: Math.round(Theme.fontSize * root.uiScale) }
                         }
-
                         Text {
                             text: Network.bluetoothEnabled ? "Bluetooth On" : "Bluetooth Off"
                             color: Network.bluetoothEnabled ? Theme.accent : Theme.fg
                             font { family: Theme.fontFamily; pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale); bold: true }
                         }
                     }
-
                     HoverHandler { id: btPowerHover; cursorShape: Qt.PointingHandCursor }
                     TapHandler { acceptedButtons: Qt.LeftButton; onTapped: Network.toggleBluetooth() }
                 }
@@ -590,20 +549,17 @@ PanelWindow {
                         id: btScanRow
                         anchors.centerIn: parent
                         spacing: Math.round(6 * root.uiScale)
-
                         Text {
                             text: "󰂰"
                             color: Network.bluetoothDiscovering ? Theme.yellow : Theme.fg
                             font { family: Theme.fontFamily; pixelSize: Math.round(Theme.fontSize * root.uiScale) }
                         }
-
                         Text {
                             text: Network.bluetoothDiscovering ? "Scanning…" : "Scan Devices"
                             color: Network.bluetoothDiscovering ? Theme.yellow : Theme.fg
                             font { family: Theme.fontFamily; pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale); bold: true }
                         }
                     }
-
                     HoverHandler { id: btScanHover; cursorShape: Qt.PointingHandCursor }
                     TapHandler {
                         acceptedButtons: Qt.LeftButton
@@ -611,7 +567,7 @@ PanelWindow {
                     }
                 }
 
-                // VPN action controls
+                // VPN controls
                 Rectangle {
                     visible: root.currentTab === "vpn"
                     implicitHeight: Math.round(32 * root.uiScale)
@@ -623,20 +579,17 @@ PanelWindow {
                         id: vpnRefreshRow
                         anchors.centerIn: parent
                         spacing: Math.round(6 * root.uiScale)
-
                         Text {
                             text: "󰑐"
                             color: Theme.fg
                             font { family: Theme.fontFamily; pixelSize: Math.round(Theme.fontSize * root.uiScale) }
                         }
-
                         Text {
                             text: Network.vpnBusy ? "Working…" : "Refresh"
                             color: Theme.fg
                             font { family: Theme.fontFamily; pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale); bold: true }
                         }
                     }
-
                     HoverHandler { id: vpnRefreshHover; cursorShape: Qt.PointingHandCursor }
                     TapHandler { acceptedButtons: Qt.LeftButton; onTapped: Network.refreshVpn() }
                 }
@@ -646,163 +599,25 @@ PanelWindow {
                 Text {
                     text: "Tab · j/k · Enter · r · Esc"
                     color: Theme.muted
-                    font {
-                        family: Theme.fontFamily
-                        pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
-                    }
+                    font { family: Theme.fontFamily; pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale) }
                 }
             }
 
             // --- Inline Wi-Fi Password Prompt ---
-            Rectangle {
+            NetworkPasswordBar {
+                id: passwordBar
                 visible: root.currentTab === "wifi" && root.passwordTarget !== null
-                Layout.fillWidth: true
-                implicitHeight: passCol.implicitHeight + Math.round(16 * root.uiScale)
-                radius: Math.round(Theme.radius * root.uiScale)
-                color: Theme.surface
-                border.width: 1
-                border.color: Theme.blue
-
-                ColumnLayout {
-                    id: passCol
-                    anchors {
-                        left: parent.left
-                        right: parent.right
-                        top: parent.top
-                        margins: Math.round(8 * root.uiScale)
-                    }
-                    spacing: Math.round(8 * root.uiScale)
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: root.passwordTarget
-                            ? ("Password for \"" + root.passwordTarget.name + "\"")
-                            : ""
-                        color: Theme.blue
-                        elide: Text.ElideRight
-                        font {
-                            family: Theme.fontFamily
-                            pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
-                            bold: true
-                        }
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: Math.round(6 * root.uiScale)
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            implicitHeight: Math.round(34 * root.uiScale)
-                            radius: Math.round((Theme.radius - 2) * root.uiScale)
-                            color: Theme.bg
-                            border.width: 1
-                            border.color: passwordInput.activeFocus ? Theme.accent : Theme.muted
-
-                            RowLayout {
-                                anchors {
-                                    fill: parent
-                                    leftMargin: Math.round(10 * root.uiScale)
-                                    rightMargin: Math.round(8 * root.uiScale)
-                                }
-                                spacing: Math.round(6 * root.uiScale)
-
-                                TextInput {
-                                    id: passwordInput
-                                    Layout.fillWidth: true
-                                    color: Theme.fg
-                                    selectionColor: Theme.accent
-                                    selectedTextColor: Theme.bg
-                                    echoMode: root.showPassword ? TextInput.Normal : TextInput.Password
-                                    clip: true
-                                    font {
-                                        family: Theme.fontFamily
-                                        pixelSize: Math.round(Theme.fontSize * root.uiScale)
-                                    }
-
-                                    Text {
-                                        anchors.fill: parent
-                                        verticalAlignment: Text.AlignVCenter
-                                        visible: passwordInput.text.length === 0
-                                        text: "Enter Wi-Fi passphrase…"
-                                        color: Theme.muted
-                                        font: passwordInput.font
-                                    }
-
-                                    Keys.onReturnPressed: root.submitPassword()
-                                    Keys.onEnterPressed: root.submitPassword()
-                                    Keys.onEscapePressed: root.cancelPassword()
-                                }
-
-                                Text {
-                                    text: root.showPassword ? "󰈉" : "󰈈"
-                                    color: showPassHover.hovered ? Theme.fg : Theme.muted
-                                    font {
-                                        family: Theme.fontFamily
-                                        pixelSize: Math.round(Theme.fontSize * root.uiScale)
-                                    }
-                                    HoverHandler { id: showPassHover; cursorShape: Qt.PointingHandCursor }
-                                    TapHandler {
-                                        acceptedButtons: Qt.LeftButton
-                                        onTapped: root.showPassword = !root.showPassword
-                                    }
-                                }
-                            }
-                        }
-
-                        Rectangle {
-                            implicitHeight: Math.round(34 * root.uiScale)
-                            implicitWidth: connectBtnLbl.implicitWidth + Math.round(18 * root.uiScale)
-                            radius: Math.round((Theme.radius - 2) * root.uiScale)
-                            color: passwordInput.text.length > 0 ? Theme.accent : Theme.muted
-
-                            Text {
-                                id: connectBtnLbl
-                                anchors.centerIn: parent
-                                text: "Connect"
-                                color: Theme.bg
-                                font {
-                                    family: Theme.fontFamily
-                                    pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
-                                    bold: true
-                                }
-                            }
-
-                            HoverHandler { cursorShape: Qt.PointingHandCursor }
-                            TapHandler {
-                                acceptedButtons: Qt.LeftButton
-                                onTapped: root.submitPassword()
-                            }
-                        }
-
-                        Rectangle {
-                            implicitHeight: Math.round(34 * root.uiScale)
-                            implicitWidth: cancelBtnLbl.implicitWidth + Math.round(16 * root.uiScale)
-                            radius: Math.round((Theme.radius - 2) * root.uiScale)
-                            color: cancelHover.hovered ? Theme.muted : Theme.bg
-
-                            Text {
-                                id: cancelBtnLbl
-                                anchors.centerIn: parent
-                                text: "Cancel"
-                                color: Theme.fg
-                                font {
-                                    family: Theme.fontFamily
-                                    pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
-                                }
-                            }
-
-                            HoverHandler { id: cancelHover; cursorShape: Qt.PointingHandCursor }
-                            TapHandler {
-                                acceptedButtons: Qt.LeftButton
-                                onTapped: root.cancelPassword()
-                            }
-                        }
-                    }
+                targetNetwork: root.passwordTarget
+                uiScale: root.uiScale
+                onSubmitted: (net, psk) => {
+                    root.passwordTarget = null;
+                    Network.connectWifiWithPassword(net, psk);
+                    keyTarget.forceActiveFocus();
                 }
+                onCancelled: root.cancelPassword()
             }
 
-            // --- Error Banner (Wi-Fi or VPN) ---
+            // --- Error Banner ---
             Rectangle {
                 readonly property string activeErr: root.currentTab === "wifi"
                     ? Network.wifiError
@@ -831,15 +646,14 @@ PanelWindow {
                         color: Theme.red
                         font { family: Theme.fontFamily; pixelSize: Math.round(Theme.fontSize * root.uiScale) }
                     }
-
                     Text {
                         Layout.fillWidth: true
                         text: parent.parent.activeErr
+                        textFormat: Text.PlainText
                         color: Theme.red
                         wrapMode: Text.WordWrap
                         font { family: Theme.fontFamily; pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale); bold: true }
                     }
-
                     Text {
                         text: "󰅖"
                         color: Theme.red
@@ -856,7 +670,7 @@ PanelWindow {
                 }
             }
 
-            // --- Scrollable Main List ---
+            // --- Scrollable Tab Content ---
             Flickable {
                 id: listFlick
                 Layout.fillWidth: true
@@ -869,507 +683,41 @@ PanelWindow {
                 ColumnLayout {
                     id: listCol
                     width: listFlick.width
-                    spacing: Math.round(6 * root.uiScale)
+                    spacing: 0
 
-                    // ================= WI-FI LIST =================
-                    Repeater {
-                        model: root.currentTab === "wifi" ? root.wifiList : []
-
-                        Rectangle {
-                            id: wifiRow
-                            required property var modelData
-                            required property int index
-
-                            readonly property bool selected: root.selectedIndex === index
-                            readonly property bool isConnecting: modelData.state === QsNet.ConnectionState.Connecting || modelData.stateChanging
-                            readonly property bool isSecured: modelData.security !== QsNet.WifiSecurityType.Open
-                                && modelData.security !== QsNet.WifiSecurityType.Owe
-                                && modelData.security !== QsNet.WifiSecurityType.Unknown
-
-                            Layout.fillWidth: true
-                            implicitHeight: Math.round(46 * root.uiScale)
-                            radius: Math.round(Theme.radius * root.uiScale)
-                            color: modelData.connected
-                                ? Qt.rgba(Theme.blue.r, Theme.blue.g, Theme.blue.b, 0.14)
-                                : ((wifiRowHover.hovered || selected) ? Theme.surface : Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.5))
-                            border.width: (modelData.connected || selected) ? 1 : 0
-                            border.color: modelData.connected ? Theme.blue : Theme.muted
-
-                            RowLayout {
-                                anchors {
-                                    fill: parent
-                                    leftMargin: Math.round(12 * root.uiScale)
-                                    rightMargin: Math.round(10 * root.uiScale)
-                                }
-                                spacing: Math.round(10 * root.uiScale)
-
-                                Text {
-                                    text: Network.wifiSignalIcon(wifiRow.modelData.signalStrength, wifiRow.modelData.connected)
-                                    color: wifiRow.modelData.connected ? Theme.blue : Theme.fg
-                                    font {
-                                        family: Theme.fontFamily
-                                        pixelSize: Math.round((Theme.fontSize + 3) * root.uiScale)
-                                    }
-                                }
-
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: Math.round(1 * root.uiScale)
-
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        spacing: Math.round(6 * root.uiScale)
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: wifiRow.modelData.name
-                                            color: wifiRow.modelData.connected ? Theme.blue : Theme.fg
-                                            elide: Text.ElideRight
-                                            font {
-                                                family: Theme.fontFamily
-                                                pixelSize: Math.round(Theme.fontSize * root.uiScale)
-                                                bold: wifiRow.modelData.connected
-                                            }
-                                        }
-
-                                        Text {
-                                            visible: wifiRow.isSecured
-                                            text: "󰌾"
-                                            color: Theme.muted
-                                            font {
-                                                family: Theme.fontFamily
-                                                pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
-                                            }
-                                        }
-                                    }
-
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: {
-                                            const parts = [];
-                                            if (wifiRow.modelData.connected)
-                                                parts.push(Network.limitedConnectivity ? "Connected (limited)" : "Connected");
-                                            else if (wifiRow.isConnecting)
-                                                parts.push("Connecting…");
-                                            else if (wifiRow.modelData.known)
-                                                parts.push("Saved");
-                                            const sec = Network.wifiSecurityLabel(wifiRow.modelData.security);
-                                            if (sec)
-                                                parts.push(sec);
-                                            parts.push(Math.round(wifiRow.modelData.signalStrength * 100) + "%");
-                                            return parts.join(" · ");
-                                        }
-                                        color: wifiRow.modelData.connected ? Theme.green : Theme.muted
-                                        elide: Text.ElideRight
-                                        font {
-                                            family: Theme.fontFamily
-                                            pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
-                                        }
-                                    }
-                                }
-
-                                // Forget saved network button
-                                Rectangle {
-                                    visible: wifiRow.modelData.known
-                                    implicitWidth: Math.round(28 * root.uiScale)
-                                    implicitHeight: Math.round(28 * root.uiScale)
-                                    radius: Math.round(6 * root.uiScale)
-                                    color: wifiForgetHover.hovered ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.2) : "transparent"
-
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: "󰆴"
-                                        color: wifiForgetHover.hovered ? Theme.red : Theme.muted
-                                        font {
-                                            family: Theme.fontFamily
-                                            pixelSize: Math.round(Theme.fontSize * root.uiScale)
-                                        }
-                                    }
-
-                                    HoverHandler { id: wifiForgetHover; cursorShape: Qt.PointingHandCursor }
-                                    TapHandler {
-                                        acceptedButtons: Qt.LeftButton
-                                        onTapped: Network.forgetWifi(wifiRow.modelData)
-                                    }
-                                }
-
-                                // Action pill
-                                Rectangle {
-                                    implicitHeight: Math.round(28 * root.uiScale)
-                                    implicitWidth: wifiActLbl.implicitWidth + Math.round(16 * root.uiScale)
-                                    radius: Math.round(6 * root.uiScale)
-                                    color: wifiRow.modelData.connected
-                                        ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.16)
-                                        : Qt.rgba(Theme.blue.r, Theme.blue.g, Theme.blue.b, 0.16)
-
-                                    Text {
-                                        id: wifiActLbl
-                                        anchors.centerIn: parent
-                                        text: wifiRow.modelData.connected
-                                            ? "Disconnect"
-                                            : (wifiRow.isConnecting ? "…" : "Connect")
-                                        color: wifiRow.modelData.connected ? Theme.red : Theme.blue
-                                        font {
-                                            family: Theme.fontFamily
-                                            pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
-                                            bold: true
-                                        }
-                                    }
-
-                                    HoverHandler { cursorShape: Qt.PointingHandCursor }
-                                    TapHandler {
-                                        acceptedButtons: Qt.LeftButton
-                                        onTapped: {
-                                            root.selectedIndex = wifiRow.index;
-                                            root.activateWifiRow(wifiRow.modelData);
-                                        }
-                                    }
-                                }
-                            }
-
-                            HoverHandler {
-                                id: wifiRowHover
-                                cursorShape: Qt.PointingHandCursor
-                            }
-
-                            TapHandler {
-                                acceptedButtons: Qt.LeftButton
-                                onTapped: {
-                                    root.selectedIndex = wifiRow.index;
-                                    root.activateWifiRow(wifiRow.modelData);
-                                }
-                            }
-                        }
-                    }
-
-                    // Wi-Fi empty state
-                    Text {
-                        visible: root.currentTab === "wifi" && root.wifiList.length === 0
+                    NetworkWifiTab {
+                        visible: root.currentTab === "wifi"
                         Layout.fillWidth: true
-                        Layout.topMargin: Math.round(18 * root.uiScale)
-                        Layout.bottomMargin: Math.round(18 * root.uiScale)
-                        horizontalAlignment: Text.AlignHCenter
-                        text: !Network.hasWifi
-                            ? (Network.wiredConnected ? "Wired Ethernet connected (no Wi-Fi adapter)" : "No Wi-Fi adapter detected")
-                            : (!Network.wifiEnabled ? "Wi-Fi is turned off" : (Network.wifiScanning ? "Scanning for networks…" : "No Wi-Fi networks found"))
-                        color: Theme.muted
-                        font {
-                            family: Theme.fontFamily
-                            pixelSize: Math.round(Theme.fontSize * root.uiScale)
+                        networks: root.wifiList
+                        selectedIndex: root.selectedIndex
+                        uiScale: root.uiScale
+                        onRowActivated: (idx, net) => {
+                            root.selectedIndex = idx;
+                            root.activateWifiRow(net);
                         }
                     }
 
-                    // ================= BLUETOOTH LIST =================
-                    Repeater {
-                        model: root.currentTab === "bluetooth" ? root.btList : []
-
-                        Rectangle {
-                            id: btRow
-                            required property var modelData
-                            required property int index
-
-                            readonly property bool selected: root.selectedIndex === index
-                            readonly property bool isBusy: modelData.pairing
-                                || modelData.state === BluetoothDeviceState.Connecting
-                                || modelData.state === BluetoothDeviceState.Disconnecting
-                            readonly property bool isPaired: modelData.paired || modelData.bonded
-
-                            Layout.fillWidth: true
-                            implicitHeight: Math.round(46 * root.uiScale)
-                            radius: Math.round(Theme.radius * root.uiScale)
-                            color: modelData.connected
-                                ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.14)
-                                : ((btRowHover.hovered || selected) ? Theme.surface : Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.5))
-                            border.width: (modelData.connected || selected) ? 1 : 0
-                            border.color: modelData.connected ? Theme.accent : Theme.muted
-
-                            RowLayout {
-                                anchors {
-                                    fill: parent
-                                    leftMargin: Math.round(12 * root.uiScale)
-                                    rightMargin: Math.round(10 * root.uiScale)
-                                }
-                                spacing: Math.round(10 * root.uiScale)
-
-                                Text {
-                                    text: Network.btDeviceIcon(btRow.modelData.icon)
-                                    color: btRow.modelData.connected ? Theme.accent : Theme.fg
-                                    font {
-                                        family: Theme.fontFamily
-                                        pixelSize: Math.round((Theme.fontSize + 3) * root.uiScale)
-                                    }
-                                }
-
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: Math.round(1 * root.uiScale)
-
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: Network.btDeviceLabel(btRow.modelData)
-                                        color: btRow.modelData.connected ? Theme.accent : Theme.fg
-                                        elide: Text.ElideRight
-                                        font {
-                                            family: Theme.fontFamily
-                                            pixelSize: Math.round(Theme.fontSize * root.uiScale)
-                                            bold: btRow.modelData.connected
-                                        }
-                                    }
-
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: {
-                                            const parts = [];
-                                            if (btRow.modelData.pairing)
-                                                parts.push("Pairing…");
-                                            else if (btRow.modelData.state === BluetoothDeviceState.Connecting)
-                                                parts.push("Connecting…");
-                                            else if (btRow.modelData.state === BluetoothDeviceState.Disconnecting)
-                                                parts.push("Disconnecting…");
-                                            else if (btRow.modelData.connected)
-                                                parts.push("Connected");
-                                            else if (btRow.isPaired)
-                                                parts.push("Paired");
-                                            else
-                                                parts.push("Available");
-
-                                            if (btRow.modelData.batteryAvailable) {
-                                                const rawBat = btRow.modelData.battery;
-                                                const pct = Math.round(rawBat <= 1.0 ? rawBat * 100 : rawBat);
-                                                parts.push("󰁹 " + pct + "%");
-                                            }
-                                            return parts.join(" · ");
-                                        }
-                                        color: btRow.modelData.connected ? Theme.green : Theme.muted
-                                        elide: Text.ElideRight
-                                        font {
-                                            family: Theme.fontFamily
-                                            pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
-                                        }
-                                    }
-                                }
-
-                                // Forget paired device button
-                                Rectangle {
-                                    visible: btRow.isPaired
-                                    implicitWidth: Math.round(28 * root.uiScale)
-                                    implicitHeight: Math.round(28 * root.uiScale)
-                                    radius: Math.round(6 * root.uiScale)
-                                    color: btForgetHover.hovered ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.2) : "transparent"
-
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: "󰆴"
-                                        color: btForgetHover.hovered ? Theme.red : Theme.muted
-                                        font {
-                                            family: Theme.fontFamily
-                                            pixelSize: Math.round(Theme.fontSize * root.uiScale)
-                                        }
-                                    }
-
-                                    HoverHandler { id: btForgetHover; cursorShape: Qt.PointingHandCursor }
-                                    TapHandler {
-                                        acceptedButtons: Qt.LeftButton
-                                        onTapped: Network.forgetBluetooth(btRow.modelData)
-                                    }
-                                }
-
-                                Rectangle {
-                                    implicitHeight: Math.round(28 * root.uiScale)
-                                    implicitWidth: btActLbl.implicitWidth + Math.round(16 * root.uiScale)
-                                    radius: Math.round(6 * root.uiScale)
-                                    color: btRow.modelData.connected
-                                        ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.16)
-                                        : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.16)
-
-                                    Text {
-                                        id: btActLbl
-                                        anchors.centerIn: parent
-                                        text: btRow.modelData.connected
-                                            ? "Disconnect"
-                                            : (btRow.isBusy ? "…" : (btRow.isPaired ? "Connect" : "Pair"))
-                                        color: btRow.modelData.connected ? Theme.red : Theme.accent
-                                        font {
-                                            family: Theme.fontFamily
-                                            pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
-                                            bold: true
-                                        }
-                                    }
-
-                                    HoverHandler { cursorShape: Qt.PointingHandCursor }
-                                    TapHandler {
-                                        acceptedButtons: Qt.LeftButton
-                                        onTapped: {
-                                            root.selectedIndex = btRow.index;
-                                            Network.connectOrPairBluetooth(btRow.modelData);
-                                        }
-                                    }
-                                }
-                            }
-
-                            HoverHandler {
-                                id: btRowHover
-                                cursorShape: Qt.PointingHandCursor
-                            }
-
-                            TapHandler {
-                                acceptedButtons: Qt.LeftButton
-                                onTapped: {
-                                    root.selectedIndex = btRow.index;
-                                    Network.connectOrPairBluetooth(btRow.modelData);
-                                }
-                            }
-                        }
-                    }
-
-                    // Bluetooth empty state
-                    Text {
-                        visible: root.currentTab === "bluetooth" && root.btList.length === 0
+                    NetworkBluetoothTab {
+                        visible: root.currentTab === "bluetooth"
                         Layout.fillWidth: true
-                        Layout.topMargin: Math.round(18 * root.uiScale)
-                        Layout.bottomMargin: Math.round(18 * root.uiScale)
-                        horizontalAlignment: Text.AlignHCenter
-                        text: !Network.bluetoothEnabled
-                            ? "Bluetooth is turned off"
-                            : (Network.bluetoothDiscovering ? "Scanning for nearby devices…" : "No paired devices — press Scan Devices to pair")
-                        color: Theme.muted
-                        font {
-                            family: Theme.fontFamily
-                            pixelSize: Math.round(Theme.fontSize * root.uiScale)
+                        devices: root.btList
+                        selectedIndex: root.selectedIndex
+                        uiScale: root.uiScale
+                        onRowActivated: (idx, dev) => {
+                            root.selectedIndex = idx;
+                            Network.connectOrPairBluetooth(dev);
                         }
                     }
 
-                    // ================= VPN LIST =================
-                    Repeater {
-                        model: root.currentTab === "vpn" ? root.vpnList : []
-
-                        Rectangle {
-                            id: vpnRow
-                            required property var modelData
-                            required property int index
-
-                            readonly property bool selected: root.selectedIndex === index
-
-                            Layout.fillWidth: true
-                            implicitHeight: Math.round(46 * root.uiScale)
-                            radius: Math.round(Theme.radius * root.uiScale)
-                            color: modelData.active
-                                ? Qt.rgba(Theme.green.r, Theme.green.g, Theme.green.b, 0.14)
-                                : ((vpnRowHover.hovered || selected) ? Theme.surface : Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.5))
-                            border.width: (modelData.active || selected) ? 1 : 0
-                            border.color: modelData.active ? Theme.green : Theme.muted
-
-                            RowLayout {
-                                anchors {
-                                    fill: parent
-                                    leftMargin: Math.round(12 * root.uiScale)
-                                    rightMargin: Math.round(10 * root.uiScale)
-                                }
-                                spacing: Math.round(10 * root.uiScale)
-
-                                Text {
-                                    text: "󰖂"
-                                    color: vpnRow.modelData.active ? Theme.green : Theme.muted
-                                    font {
-                                        family: Theme.fontFamily
-                                        pixelSize: Math.round((Theme.fontSize + 3) * root.uiScale)
-                                    }
-                                }
-
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: Math.round(1 * root.uiScale)
-
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: vpnRow.modelData.displayName
-                                        color: vpnRow.modelData.active ? Theme.green : Theme.fg
-                                        elide: Text.ElideRight
-                                        font {
-                                            family: Theme.fontFamily
-                                            pixelSize: Math.round(Theme.fontSize * root.uiScale)
-                                            bold: vpnRow.modelData.active
-                                        }
-                                    }
-
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: (vpnRow.modelData.active ? "Connected" : "Disconnected")
-                                            + " · " + (vpnRow.modelData.type === "wireguard" ? "WireGuard" : "VPN")
-                                            + (vpnRow.modelData.isWifiman ? " · Managed by WiFiman" : "")
-                                        color: vpnRow.modelData.active ? Theme.green : Theme.muted
-                                        elide: Text.ElideRight
-                                        font {
-                                            family: Theme.fontFamily
-                                            pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
-                                        }
-                                    }
-                                }
-
-                                Rectangle {
-                                    implicitHeight: Math.round(28 * root.uiScale)
-                                    implicitWidth: vpnActLbl.implicitWidth + Math.round(16 * root.uiScale)
-                                    radius: Math.round(6 * root.uiScale)
-                                    color: vpnRow.modelData.active
-                                        ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.16)
-                                        : Qt.rgba(Theme.green.r, Theme.green.g, Theme.green.b, 0.16)
-
-                                    Text {
-                                        id: vpnActLbl
-                                        anchors.centerIn: parent
-                                        text: vpnRow.modelData.active ? "Disconnect" : "Connect"
-                                        color: vpnRow.modelData.active ? Theme.red : Theme.green
-                                        font {
-                                            family: Theme.fontFamily
-                                            pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
-                                            bold: true
-                                        }
-                                    }
-
-                                    HoverHandler { cursorShape: Qt.PointingHandCursor }
-                                    TapHandler {
-                                        acceptedButtons: Qt.LeftButton
-                                        onTapped: {
-                                            root.selectedIndex = vpnRow.index;
-                                            if (vpnRow.modelData.active)
-                                                Network.disconnectVpn(vpnRow.modelData);
-                                            else if (!vpnRow.modelData.isWifiman)
-                                                Network.connectVpn(vpnRow.modelData);
-                                        }
-                                    }
-                                }
-                            }
-
-                            HoverHandler {
-                                id: vpnRowHover
-                                cursorShape: Qt.PointingHandCursor
-                            }
-
-                            TapHandler {
-                                acceptedButtons: Qt.LeftButton
-                                onTapped: {
-                                    root.selectedIndex = vpnRow.index;
-                                    if (vpnRow.modelData.active)
-                                        Network.disconnectVpn(vpnRow.modelData);
-                                    else if (!vpnRow.modelData.isWifiman)
-                                        Network.connectVpn(vpnRow.modelData);
-                                }
-                            }
-                        }
-                    }
-
-                    Text {
-                        visible: root.currentTab === "vpn" && !Network.hasManagedVpns
+                    NetworkVpnTab {
+                        visible: root.currentTab === "vpn"
                         Layout.fillWidth: true
-                        Layout.topMargin: Math.round(6 * root.uiScale)
-                        Layout.bottomMargin: Math.round(4 * root.uiScale)
-                        wrapMode: Text.WordWrap
-                        horizontalAlignment: Text.AlignHCenter
-                        text: "Tip: import a WireGuard .conf into NetworkManager for 1-click toggling without WiFiman"
-                        color: Theme.muted
-                        font {
-                            family: Theme.fontFamily
-                            pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
+                        connections: root.vpnList
+                        selectedIndex: root.selectedIndex
+                        uiScale: root.uiScale
+                        onRowActivated: (idx, conn) => {
+                            root.selectedIndex = idx;
+                            root.activateVpnRow(conn);
                         }
                     }
                 }

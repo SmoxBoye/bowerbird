@@ -211,6 +211,7 @@ ColumnLayout {
                     Text {
                         Layout.fillWidth: true
                         text: block.title
+                        textFormat: Text.PlainText
                         color: Theme.fg
                         elide: Text.ElideRight
                         font {
@@ -224,6 +225,7 @@ ColumnLayout {
                         visible: block.subtitle !== ""
                         Layout.fillWidth: true
                         text: block.subtitle
+                        textFormat: Text.PlainText
                         color: Theme.muted
                         elide: Text.ElideRight
                         font {
@@ -258,6 +260,7 @@ ColumnLayout {
                             id: devBadgeText
                             Layout.fillWidth: true
                             text: block.deviceName
+                            textFormat: Text.PlainText
                             color: block.pickerOpen ? Theme.accent : Theme.blue
                             elide: Text.ElideRight
                             font {
