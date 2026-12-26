@@ -15,6 +15,7 @@ Rectangle {
     required property real ratio
     required property color accent
     property bool dimmed: false
+    property bool allowRowWheel: true
     property bool showToggleBadge: false
     property bool toggleChecked: false
 
@@ -51,7 +52,10 @@ Rectangle {
     }
 
     WheelHandler {
+        enabled: rowCard.allowRowWheel
         onWheel: event => {
+            if (event.angleDelta.y === 0)
+                return;
             rowCard.rowActivated(rowCard.rowIndex);
             const fine = (event.modifiers & Qt.ShiftModifier) !== 0;
             const dir = event.angleDelta.y > 0 ? 1 : -1;

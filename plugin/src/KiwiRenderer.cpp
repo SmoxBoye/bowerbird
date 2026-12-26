@@ -380,6 +380,12 @@ namespace Kiwi {
         if (m_params.toggleFadeMs <= 1.0f || elapsedMs >= m_params.toggleFadeMs) {
             m_currentMix = m_fadeTarget;
             m_fading     = false;
+            if (m_currentMix <= 0.001f) {
+                // Ensure every monitor composites one untouched frame so the last dimmed buffer never lingers
+                for (auto& [id, st] : m_monitors)
+                    st.needsCleanFrame = true;
+                damageAllMonitors();
+            }
         } else {
             const float t = smoothstepCubic(elapsedMs / m_params.toggleFadeMs);
             m_currentMix  = m_fadeStartMix + (m_fadeTarget - m_fadeStartMix) * t;
@@ -445,6 +451,11 @@ namespace Kiwi {
             return;
 
         updateToggleFade();
+        auto it = m_monitors.find(mon->m_id);
+        if (it != m_monitors.end() && it->second.needsCleanFrame) {
+            it->second.needsCleanFrame = false;
+            mon->m_forceFullFrames     = std::max(mon->m_forceFullFrames, 1);
+        }
         if (!isVisuallyActive())
             return;
 
@@ -683,44 +694,29 @@ namespace Kiwi {
         runDownsample(ms.pyr4x4, ms.pyrGlobal);
 
         // ---------------------------------------------------------------------
-        // Pass 2: Temporal flashbang & adaptation envelope (16x16 ping-pong)
-        // ---------------------------------------------------------------------
-        const int writeIdx = 1 - ms.tempReadIdx;
-        gl->bindFramebuffer(GL_FRAMEBUFFER, ms.tempState[writeIdx].fbo);
-        gl->setViewport(0, 0, 16, 16);
-        glUseProgram(m_progs.temporal);
-
-        gl->setActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, ms.pyrGrid.tex);
-        gl->setActiveTexture(GL_TEXTURE1);
-        glBindTexture(GL_TEXTURE_2D, ms.tempState[ms.tempReadIdx].tex);
-
-        glUniform1i(m_progs.uTemp.currGridTex, 0);
-        glUniform1i(m_progs.uTemp.prevTempTex, 1);
-        glUniform1f(m_progs.uTemp.dt, dt);
-        glUniform1f(m_progs.uTemp.attackSec, m_params.flashAttackMs / 1000.0f);
-        glUniform1f(m_progs.uTemp.releaseSec, m_params.flashReleaseMs / 1000.0f);
-        glUniform1f(m_progs.uTemp.flashStrength, m_params.flashStrength);
-        glUniform1i(m_progs.uTemp.flashEnabled, m_params.flashEnabled ? 1 : 0);
-        glUniform1i(m_progs.uTemp.resetHistory, ms.historyValid ? 0 : 1);
-        glDrawArrays(GL_TRIANGLES, 0, 3);
-
-        // Pass 2b: Smoothly adapted global screen light energy + screen-uniform
+        // Pass 2: Smoothly adapted global screen light energy + screen-uniform
         // flashbang clamp (1x1 ping-pong).
         //  - .r smoothly fades Kiwi in (~150ms) as total screen light rises and
         //    gently fades out (~600ms) when returning to dark mode / videos.
         //  - .g clamps sudden full-screen brightness spikes on frame 1 without
         //    introducing any spatial blobs or video stains.
+        // ---------------------------------------------------------------------
+        const int writeIdx = 1 - ms.tempReadIdx;
         gl->bindFramebuffer(GL_FRAMEBUFFER, ms.tempGlobal[writeIdx].fbo);
         gl->setViewport(0, 0, 1, 1);
+        glUseProgram(m_progs.temporal);
         gl->setActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, ms.pyrGlobal.tex);
         gl->setActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, ms.tempGlobal[ms.tempReadIdx].tex);
+        glUniform1i(m_progs.uTemp.currGridTex, 0);
+        glUniform1i(m_progs.uTemp.prevTempTex, 1);
+        glUniform1f(m_progs.uTemp.dt, dt);
         glUniform1f(m_progs.uTemp.attackSec, 0.15f);
         glUniform1f(m_progs.uTemp.releaseSec, std::max(0.60f, m_params.flashReleaseMs / 1000.0f));
         glUniform1f(m_progs.uTemp.flashStrength, m_params.flashStrength);
         glUniform1i(m_progs.uTemp.flashEnabled, m_params.flashEnabled ? 1 : 0);
+        glUniform1i(m_progs.uTemp.resetHistory, ms.historyValid ? 0 : 1);
         glDrawArrays(GL_TRIANGLES, 0, 3);
 
         ms.tempReadIdx  = writeIdx;
@@ -778,7 +774,7 @@ namespace Kiwi {
         //  - When an external repaint occurs, arm a release tail window so both the
         //    total-light-energy fade and flashbang envelope settle smoothly, then stop
         //    scheduling completely so idle GPU cost drops to 0%.
-        if (!ms.selfScheduled) {
+        if (!ms.selfScheduled || m_fading) {
             const float tailBase = (m_params.flashEnabled && m_params.flashStrength > 0.001f)
                 ? std::max(750.0f, m_params.flashReleaseMs * 1.15f)
                 : 750.0f;

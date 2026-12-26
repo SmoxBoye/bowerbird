@@ -52,6 +52,8 @@ Singleton {
     signal osdTriggered(string reason)
 
     property var _pendingQueue: []
+    property bool _checkedOnce: false
+    property bool _telemetrySubcmdSupported: true
 
     function _enqueueCmd(subcmd, arg) {
         const cmd = ["hyprctl", "kiwi", subcmd];
@@ -73,9 +75,13 @@ Singleton {
         dispatchProc.running = true;
     }
 
-    function refresh() {
-        if (!statusProc.running)
-            statusProc.running = true;
+    function refresh(withTelemetry) {
+        if (statusProc.running)
+            return;
+        const wantTelemetry = ((withTelemetry === undefined) ? ShellState.kiwiOpen : !!withTelemetry) && _telemetrySubcmdSupported;
+        statusProc.requestedTelemetry = wantTelemetry;
+        statusProc.command = wantTelemetry ? ["hyprctl", "-j", "kiwi", "telemetry"] : ["hyprctl", "-j", "kiwi"];
+        statusProc.running = true;
     }
 
     function toggle(showOsd) {
@@ -137,7 +143,10 @@ Singleton {
     }
 
     function setCeiling(val, showOsd) {
-        const clamped = Math.max(0.20, Math.min(1.00, Number(val)));
+        const n = Number(val);
+        if (!Number.isFinite(n))
+            return;
+        const clamped = Math.max(0.20, Math.min(1.00, n));
         ceiling = clamped;
         preset = "custom";
         _enqueueCmd("set", "ceiling " + clamped.toFixed(3));
@@ -146,25 +155,37 @@ Singleton {
     }
 
     function adjustCeiling(delta, showOsd) {
-        setCeiling(ceiling + Number(delta), showOsd);
+        const d = Number(delta);
+        if (!Number.isFinite(d))
+            return;
+        setCeiling(ceiling + d, showOsd);
     }
 
     function setAggressiveness(val) {
-        const clamped = Math.max(0.0, Math.min(1.0, Number(val)));
+        const n = Number(val);
+        if (!Number.isFinite(n))
+            return;
+        const clamped = Math.max(0.0, Math.min(1.0, n));
         aggressiveness = clamped;
         preset = "custom";
         _enqueueCmd("set", "aggressiveness " + clamped.toFixed(3));
     }
 
     function setAreaSensitivity(val) {
-        const clamped = Math.max(0.0, Math.min(1.0, Number(val)));
+        const n = Number(val);
+        if (!Number.isFinite(n))
+            return;
+        const clamped = Math.max(0.0, Math.min(1.0, n));
         areaSensitivity = clamped;
         preset = "custom";
         _enqueueCmd("set", "area_sensitivity " + clamped.toFixed(3));
     }
 
     function setMicroContrast(val) {
-        const clamped = Math.max(0.0, Math.min(1.0, Number(val)));
+        const n = Number(val);
+        if (!Number.isFinite(n))
+            return;
+        const clamped = Math.max(0.0, Math.min(1.0, n));
         microContrast = clamped;
         preset = "custom";
         _enqueueCmd("set", "micro_contrast " + clamped.toFixed(3));
@@ -178,14 +199,20 @@ Singleton {
     }
 
     function setFlashStrength(val) {
-        const clamped = Math.max(0.0, Math.min(1.0, Number(val)));
+        const n = Number(val);
+        if (!Number.isFinite(n))
+            return;
+        const clamped = Math.max(0.0, Math.min(1.0, n));
         flashStrength = clamped;
         preset = "custom";
         _enqueueCmd("set", "flash_strength " + clamped.toFixed(3));
     }
 
     function setFlashReleaseMs(val) {
-        const clamped = Math.max(200, Math.min(4000, Math.round(Number(val))));
+        const n = Number(val);
+        if (!Number.isFinite(n))
+            return;
+        const clamped = Math.max(200, Math.min(4000, Math.round(n)));
         flashReleaseMs = clamped;
         preset = "custom";
         _enqueueCmd("set", "flash_release_ms " + clamped);
@@ -217,6 +244,7 @@ Singleton {
 
     Process {
         id: statusProc
+        property bool requestedTelemetry: false
         command: ["hyprctl", "-j", "kiwi"]
 
         stdout: StdioCollector {
@@ -224,6 +252,11 @@ Singleton {
             onStreamFinished: {
                 const raw = text.trim();
                 if (!raw || raw[0] !== "{") {
+                    if (statusProc.requestedTelemetry && raw.indexOf("unknown kiwi subcommand") !== -1) {
+                        root._telemetrySubcmdSupported = false;
+                        Qt.callLater(() => root.refresh(false));
+                        return;
+                    }
                     root.available = false;
                     return;
                 }
@@ -270,6 +303,7 @@ Singleton {
         }
 
         onExited: exitCode => {
+            root._checkedOnce = true;
             if (exitCode !== 0)
                 root.available = false;
         }
@@ -281,18 +315,20 @@ Singleton {
             if (root._pendingQueue.length > 0)
                 root._drainQueue();
             else
-                root.refresh();
+                root.refresh(ShellState.kiwiOpen);
         }
     }
 
+    // Only poll telemetry (glReadPixels) when KiwiOverlay is actually open.
+    // When closed, poll lightweight status infrequently if loaded, and stop completely if unloaded or locked.
     Timer {
         id: pollTimer
         interval: ShellState.kiwiOpen
             ? Math.max(150, Config.kiwi.overlayPollIntervalMs)
-            : Math.max(250, Config.kiwi.pollIntervalMs)
-        running: true
+            : Math.max(3000, Config.kiwi.pollIntervalMs * 4)
+        running: !ShellState.locked && (ShellState.kiwiOpen || root.available || !root._checkedOnce)
         repeat: true
         triggeredOnStart: true
-        onTriggered: root.refresh()
+        onTriggered: root.refresh(ShellState.kiwiOpen)
     }
 }

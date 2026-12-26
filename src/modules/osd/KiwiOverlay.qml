@@ -28,13 +28,34 @@ PanelWindow {
     function open() {
         activeScreen = ShellState.pickFocusedScreen();
         activeRow = 0;
+        kiwiFlick.contentY = 0;
         grabbingFocus = true;
         shown = true;
-        Kiwi.refresh();
+        Kiwi.refresh(true);
         releaseFocusGrabTimer.restart();
         keyTarget.forceActiveFocus();
-        Qt.callLater(() => keyTarget.forceActiveFocus());
+        Qt.callLater(() => {
+            if (root.shown)
+                keyTarget.forceActiveFocus();
+        });
     }
+
+    function _scrollActiveRowIntoView() {
+        if (!kiwiFlick.interactive)
+            return;
+        const rows = [row0, row1, row2, row3, row4, row5];
+        const item = (activeRow >= 0 && activeRow < rows.length) ? rows[activeRow] : null;
+        if (!item)
+            return;
+        const top = item.y;
+        const bottom = top + item.height;
+        if (top < kiwiFlick.contentY)
+            kiwiFlick.contentY = Math.max(0, top);
+        else if (bottom > kiwiFlick.contentY + kiwiFlick.height)
+            kiwiFlick.contentY = Math.min(Math.max(0, kiwiFlick.contentHeight - kiwiFlick.height), bottom - kiwiFlick.height);
+    }
+
+    onActiveRowChanged: _scrollActiveRowIntoView()
 
     function close() {
         releaseFocusGrabTimer.stop();
@@ -70,7 +91,7 @@ PanelWindow {
         onTriggered: root.grabbingFocus = false
     }
 
-    visible: shown
+    visible: shown && activeScreen !== null
     screen: activeScreen
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: !shown
@@ -85,6 +106,17 @@ PanelWindow {
         bottom: true
         left: true
         right: true
+    }
+
+    Connections {
+        target: Quickshell
+        function onScreensChanged() {
+            if (root.shown) {
+                root.activeScreen = ShellState.pickFocusedScreen();
+                if (!root.activeScreen)
+                    root.close();
+            }
+        }
     }
 
     Connections {
@@ -380,9 +412,11 @@ PanelWindow {
             }
 
             KiwiSliderRow {
+                id: row0
                 rowIndex: 0
                 activeRow: root.activeRow
                 uiScale: root.uiScale
+                allowRowWheel: !kiwiFlick.interactive
                 title: "Max Ceiling"
                 subtitle: "Peak brightness cap for white pages & bright skies"
                 valueLabel: Kiwi.ceilingPercent + "%"
@@ -395,9 +429,11 @@ PanelWindow {
             }
 
             KiwiSliderRow {
+                id: row1
                 rowIndex: 1
                 activeRow: root.activeRow
                 uiScale: root.uiScale
+                allowRowWheel: !kiwiFlick.interactive
                 title: "Light Sensitivity"
                 subtitle: "How early Kiwi fades in as total screen light rises"
                 valueLabel: Kiwi.aggressivenessPercent + "%"
@@ -410,9 +446,11 @@ PanelWindow {
             }
 
             KiwiSliderRow {
+                id: row2
                 rowIndex: 2
                 activeRow: root.activeRow
                 uiScale: root.uiScale
+                allowRowWheel: !kiwiFlick.interactive
                 title: "Shadow Protection"
                 subtitle: "Keep dark sidebars & shadows lifted while taming whites"
                 valueLabel: Kiwi.areaSensitivityPercent + "%"
@@ -425,9 +463,11 @@ PanelWindow {
             }
 
             KiwiSliderRow {
+                id: row3
                 rowIndex: 3
                 activeRow: root.activeRow
                 uiScale: root.uiScale
+                allowRowWheel: !kiwiFlick.interactive
                 title: "Micro-Contrast"
                 subtitle: "Keep dark text strokes & snow/cloud detail sharp"
                 valueLabel: Kiwi.microContrastPercent + "%"
@@ -453,9 +493,11 @@ PanelWindow {
             }
 
             KiwiSliderRow {
+                id: row4
                 rowIndex: 4
                 activeRow: root.activeRow
                 uiScale: root.uiScale
+                allowRowWheel: !kiwiFlick.interactive
                 title: "Flash Clamp Strength"
                 subtitle: "Frame-1 clamp on white page loads & in-game explosions"
                 valueLabel: Kiwi.flashEnabled ? (Kiwi.flashStrengthPercent + "%") : "OFF"
@@ -471,9 +513,11 @@ PanelWindow {
             }
 
             KiwiSliderRow {
+                id: row5
                 rowIndex: 5
                 activeRow: root.activeRow
                 uiScale: root.uiScale
+                allowRowWheel: !kiwiFlick.interactive
                 title: "Flash Release"
                 subtitle: "How gently brightness recovers after a sudden spike"
                 valueLabel: (Kiwi.flashReleaseMs / 1000).toFixed(2) + "s"

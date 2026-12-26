@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -36,15 +37,21 @@ namespace Kiwi {
         // Ergonomics
         float toggleFadeMs = 150.0f; // 0.0 .. 600.0 ms
 
+        static float sanitizeClamp(float v, float lo, float hi, float fallback) {
+            if (!std::isfinite(v))
+                return fallback;
+            return std::clamp(v, lo, hi);
+        }
+
         void clamp() {
-            ceiling         = std::clamp(ceiling, 0.20f, 1.00f);
-            aggressiveness  = std::clamp(aggressiveness, 0.00f, 1.00f);
-            areaSensitivity = std::clamp(areaSensitivity, 0.00f, 1.00f);
-            microContrast   = std::clamp(microContrast, 0.00f, 1.00f);
-            flashStrength   = std::clamp(flashStrength, 0.00f, 1.00f);
-            flashAttackMs   = std::clamp(flashAttackMs, 10.0f, 300.0f);
-            flashReleaseMs  = std::clamp(flashReleaseMs, 200.0f, 4000.0f);
-            toggleFadeMs    = std::clamp(toggleFadeMs, 0.0f, 600.0f);
+            ceiling         = sanitizeClamp(ceiling, 0.20f, 1.00f, 0.68f);
+            aggressiveness  = sanitizeClamp(aggressiveness, 0.00f, 1.00f, 0.45f);
+            areaSensitivity = sanitizeClamp(areaSensitivity, 0.00f, 1.00f, 0.50f);
+            microContrast   = sanitizeClamp(microContrast, 0.00f, 1.00f, 0.00f);
+            flashStrength   = sanitizeClamp(flashStrength, 0.00f, 1.00f, 0.75f);
+            flashAttackMs   = sanitizeClamp(flashAttackMs, 10.0f, 300.0f, 40.0f);
+            flashReleaseMs  = sanitizeClamp(flashReleaseMs, 200.0f, 4000.0f, 1200.0f);
+            toggleFadeMs    = sanitizeClamp(toggleFadeMs, 0.0f, 600.0f, 150.0f);
         }
     };
 

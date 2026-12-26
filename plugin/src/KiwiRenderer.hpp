@@ -101,9 +101,10 @@ namespace Kiwi {
             int  tempReadIdx    = 0;
             bool historyValid   = false;
 
-            std::chrono::steady_clock::time_point lastFrameTime = {};
-            std::chrono::steady_clock::time_point settleUntil   = {};
-            bool                                  selfScheduled = false;
+            std::chrono::steady_clock::time_point lastFrameTime   = {};
+            std::chrono::steady_clock::time_point settleUntil     = {};
+            bool                                  selfScheduled   = false;
+            bool                                  needsCleanFrame = false;
 
             void destroy();
             bool ensure(int w, int h, bool wantFP16);

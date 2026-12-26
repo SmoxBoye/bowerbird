@@ -21,6 +21,7 @@ namespace {
     HANDLE                                    g_pHandle = nullptr;
     UP<Kiwi::CKiwisRenderer>                  g_pKiwi;
     bool                                      g_userToggledRuntime = false;
+    bool                                      g_userModifiedParams = false;
 
     // Config value handles (registered via V2 API)
     SP<Config::Values::CBoolValue>            g_cfgEnabled;
@@ -94,11 +95,14 @@ namespace {
         if (s.empty())
             return false;
         try {
-            if (s[0] == '+' || s[0] == '-') {
-                out = current + std::stof(s);
-                return true;
-            }
-            out = std::stof(s);
+            size_t      pos = 0;
+            const float v   = std::stof(s, &pos);
+            if (pos != s.size() || !std::isfinite(v))
+                return false;
+            const float res = (s[0] == '+' || s[0] == '-') ? (current + v) : v;
+            if (!std::isfinite(res))
+                return false;
+            out = res;
             return true;
         } catch (...) {
             return false;
@@ -113,31 +117,45 @@ namespace {
         if ((initial || !g_userToggledRuntime) && g_cfgEnabled)
             p.enabled = g_cfgEnabled->value();
 
-        const std::string presetName = g_cfgPreset ? trimLower(g_cfgPreset->value()) : "balanced";
-        if (presetName != "custom" && Kiwi::applyPreset(p, presetName)) {
-            // Preset applied; allow explicit overrides if non-default or custom
-        } else {
-            p.preset = "custom";
-        }
-
-        // If user set custom preset (or initial load with custom config values), pull individual floats
-        if (presetName == "custom") {
-            if (g_cfgCeiling)
-                p.ceiling = g_cfgCeiling->value();
-            if (g_cfgAggressiveness)
-                p.aggressiveness = g_cfgAggressiveness->value();
-            if (g_cfgAreaSensitivity)
-                p.areaSensitivity = g_cfgAreaSensitivity->value();
-            if (g_cfgMicroContrast)
-                p.microContrast = g_cfgMicroContrast->value();
-            if (g_cfgFlashEnabled)
-                p.flashEnabled = g_cfgFlashEnabled->value();
-            if (g_cfgFlashStrength)
-                p.flashStrength = g_cfgFlashStrength->value();
-            if (g_cfgFlashAttackMs)
-                p.flashAttackMs = g_cfgFlashAttackMs->value();
-            if (g_cfgFlashReleaseMs)
-                p.flashReleaseMs = g_cfgFlashReleaseMs->value();
+        if (initial || !g_userModifiedParams) {
+            const std::string presetName = g_cfgPreset ? trimLower(g_cfgPreset->value()) : "balanced";
+            if (presetName != "custom" && Kiwi::applyPreset(p, presetName)) {
+                // Preset applied; also honor any explicit non-default overrides configured on top
+                if (g_cfgCeiling && std::abs(g_cfgCeiling->value() - 0.68f) > 0.0005f)
+                    p.ceiling = g_cfgCeiling->value();
+                if (g_cfgAggressiveness && std::abs(g_cfgAggressiveness->value() - 0.45f) > 0.0005f)
+                    p.aggressiveness = g_cfgAggressiveness->value();
+                if (g_cfgAreaSensitivity && std::abs(g_cfgAreaSensitivity->value() - 0.50f) > 0.0005f)
+                    p.areaSensitivity = g_cfgAreaSensitivity->value();
+                if (g_cfgMicroContrast && std::abs(g_cfgMicroContrast->value() - 0.00f) > 0.0005f)
+                    p.microContrast = g_cfgMicroContrast->value();
+                if (g_cfgFlashEnabled && !g_cfgFlashEnabled->value())
+                    p.flashEnabled = false;
+                if (g_cfgFlashStrength && std::abs(g_cfgFlashStrength->value() - 0.75f) > 0.0005f)
+                    p.flashStrength = g_cfgFlashStrength->value();
+                if (g_cfgFlashAttackMs && std::abs(g_cfgFlashAttackMs->value() - 40.0f) > 0.05f)
+                    p.flashAttackMs = g_cfgFlashAttackMs->value();
+                if (g_cfgFlashReleaseMs && std::abs(g_cfgFlashReleaseMs->value() - 1200.0f) > 0.5f)
+                    p.flashReleaseMs = g_cfgFlashReleaseMs->value();
+            } else {
+                p.preset = "custom";
+                if (g_cfgCeiling)
+                    p.ceiling = g_cfgCeiling->value();
+                if (g_cfgAggressiveness)
+                    p.aggressiveness = g_cfgAggressiveness->value();
+                if (g_cfgAreaSensitivity)
+                    p.areaSensitivity = g_cfgAreaSensitivity->value();
+                if (g_cfgMicroContrast)
+                    p.microContrast = g_cfgMicroContrast->value();
+                if (g_cfgFlashEnabled)
+                    p.flashEnabled = g_cfgFlashEnabled->value();
+                if (g_cfgFlashStrength)
+                    p.flashStrength = g_cfgFlashStrength->value();
+                if (g_cfgFlashAttackMs)
+                    p.flashAttackMs = g_cfgFlashAttackMs->value();
+                if (g_cfgFlashReleaseMs)
+                    p.flashReleaseMs = g_cfgFlashReleaseMs->value();
+            }
         }
 
         if (g_cfgToggleFadeMs)
@@ -146,10 +164,11 @@ namespace {
         g_pKiwi->onParamsChanged(false);
     }
 
-    std::string formatStatusJson() {
+    std::string formatStatusJson(bool withTelemetry) {
         if (!g_pKiwi)
             return "{}";
-        g_pKiwi->requestTelemetry();
+        if (withTelemetry)
+            g_pKiwi->requestTelemetry();
         const auto& p = g_pKiwi->params();
         const auto  t = g_pKiwi->telemetry();
         return std::format(
@@ -230,6 +249,7 @@ namespace {
         if (!Kiwi::applyPreset(p, target))
             return {.success = false, .error = std::format("unknown kiwi preset '{}'", target)};
 
+        g_userModifiedParams = true;
         g_pKiwi->onParamsChanged(false);
         return {.success = true};
     }
@@ -241,8 +261,9 @@ namespace {
         float val = p.ceiling;
         if (!parseRelativeOrAbsoluteFloat(arg, p.ceiling, val))
             return {.success = false, .error = "expected float or +/-delta"};
-        p.ceiling = val;
-        p.preset  = "custom";
+        p.ceiling            = val;
+        p.preset             = "custom";
+        g_userModifiedParams = true;
         g_pKiwi->onParamsChanged(false);
         return {.success = true};
     }
@@ -253,15 +274,17 @@ namespace {
         auto&      p = g_pKiwi->params();
         const auto s = trimLower(arg);
         if (s.empty() || s == "toggle" || s == "on" || s == "off" || s == "true" || s == "false") {
-            p.flashEnabled = parseBool(s.empty() ? "toggle" : s, p.flashEnabled);
+            p.flashEnabled       = parseBool(s.empty() ? "toggle" : s, p.flashEnabled);
+            g_userModifiedParams = true;
             g_pKiwi->onParamsChanged(true);
             return {.success = true};
         }
         float val = p.flashStrength;
         if (!parseRelativeOrAbsoluteFloat(s, p.flashStrength, val))
             return {.success = false, .error = "expected toggle/on/off or float"};
-        p.flashStrength = val;
-        p.preset        = "custom";
+        p.flashStrength      = val;
+        p.preset             = "custom";
+        g_userModifiedParams = true;
         g_pKiwi->onParamsChanged(false);
         return {.success = true};
     }
@@ -321,6 +344,8 @@ namespace {
             }
         }
 
+        if (key != "enabled")
+            g_userModifiedParams = true;
         g_pKiwi->onParamsChanged(resetTemporal);
         return {.success = true};
     }
@@ -331,6 +356,7 @@ namespace {
         auto& p = g_pKiwi->params();
         if (!Kiwi::applyPreset(p, p.preset))
             Kiwi::applyPreset(p, "balanced");
+        g_userModifiedParams = true;
         g_pKiwi->onParamsChanged(true);
         return {.success = true};
     }
@@ -440,7 +466,13 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
 
             if (subcmd.empty() || subcmd == "status") {
                 if (req.format == IPC::Socket1::FORMAT_JSON)
-                    return IPC::Socket1::SResponse{formatStatusJson()};
+                    return IPC::Socket1::SResponse{formatStatusJson(false)};
+                return IPC::Socket1::SResponse{formatStatusText()};
+            }
+
+            if (subcmd == "telemetry") {
+                if (req.format == IPC::Socket1::FORMAT_JSON)
+                    return IPC::Socket1::SResponse{formatStatusJson(true)};
                 return IPC::Socket1::SResponse{formatStatusText()};
             }
 
@@ -466,7 +498,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
             if (!res.success)
                 return IPC::Socket1::SResponse{std::format("error: {}\n", res.error)};
             if (req.format == IPC::Socket1::FORMAT_JSON)
-                return IPC::Socket1::SResponse{formatStatusJson()};
+                return IPC::Socket1::SResponse{formatStatusJson(false)};
             return IPC::Socket1::SResponse{"ok\n"};
         },
     });
