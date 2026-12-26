@@ -14,11 +14,15 @@ PanelWindow {
     property bool slideOpen: false
     property bool grabbingFocus: false
     property int selectedIndex: 0
+    property string activeTab: "notifications" // "notifications" | "dashboard" (used on compactHeight screens)
 
     readonly property string monitorName: activeScreen ? activeScreen.name : ""
     readonly property real uiScale: Theme.scaleForScreen(activeScreen, monitorName)
     readonly property bool isBottomBar: Config.bar.position === "bottom"
     readonly property int barClearance: Math.round(Theme.barHeight * uiScale)
+    readonly property bool compactHeight: height > 0 && height < Math.round(950 * uiScale)
+    readonly property bool showNotificationsPane: !compactHeight || activeTab === "notifications"
+    readonly property bool showDashboardPane: !compactHeight || activeTab === "dashboard"
 
     SystemClock {
         id: headerClock
@@ -28,8 +32,10 @@ PanelWindow {
     function open() {
         closeHideTimer.stop();
         activeScreen = ShellState.pickFocusedScreen();
+        activeTab = "notifications";
         selectedIndex = 0;
         listFlick.contentY = 0;
+        dashboardFlick.contentY = 0;
         calendarWidget.jumpToday();
         Notifications.markAllRead();
         grabbingFocus = true;
@@ -201,6 +207,11 @@ PanelWindow {
                 event.accepted = true;
                 return;
             }
+            if (root.compactHeight && (key === Qt.Key_Tab || key === Qt.Key_Backtab || key === Qt.Key_H || key === Qt.Key_L || key === Qt.Key_Left || key === Qt.Key_Right)) {
+                root.activeTab = (root.activeTab === "notifications") ? "dashboard" : "notifications";
+                event.accepted = true;
+                return;
+            }
             if (key === Qt.Key_J || key === Qt.Key_Down) {
                 root.moveSelection(1);
                 event.accepted = true;
@@ -338,33 +349,50 @@ PanelWindow {
                 Layout.fillWidth: true
                 spacing: Math.round(8 * root.uiScale)
 
-                ColumnLayout {
+                Item {
                     Layout.fillWidth: true
-                    spacing: Math.round(1 * root.uiScale)
+                    implicitHeight: dateCol.implicitHeight
 
-                    Text {
-                        Layout.fillWidth: true
-                        text: Qt.formatDateTime(headerClock.date, "dddd, dd MMM")
-                        color: Theme.blue
-                        elide: Text.ElideRight
-                        font {
-                            family: Theme.fontFamily
-                            pixelSize: Math.round((Theme.fontSize + 4) * root.uiScale)
-                            bold: true
+                    ColumnLayout {
+                        id: dateCol
+                        anchors.fill: parent
+                        spacing: Math.round(1 * root.uiScale)
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: Qt.formatDateTime(headerClock.date, "dddd, dd MMM")
+                            color: Theme.blue
+                            elide: Text.ElideRight
+                            font {
+                                family: Theme.fontFamily
+                                pixelSize: Math.round((Theme.fontSize + 4) * root.uiScale)
+                                bold: true
+                            }
+                        }
+
+                        Text {
+                            text: (Config.bar.showWeekNumber
+                                    ? (Config.bar.weekPrefix + ShellState.isoWeekNumber(headerClock.date) + "  ·  ")
+                                    : "")
+                                + Qt.formatDateTime(headerClock.date, "yyyy")
+                            color: Theme.muted
+                            font {
+                                family: Theme.fontFamily
+                                pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
+                                bold: true
+                            }
                         }
                     }
 
-                    Text {
-                        text: (Config.bar.showWeekNumber
-                                ? (Config.bar.weekPrefix + ShellState.isoWeekNumber(headerClock.date) + "  ·  ")
-                                : "")
-                            + Qt.formatDateTime(headerClock.date, "yyyy")
-                        color: Theme.muted
-                        font {
-                            family: Theme.fontFamily
-                            pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
-                            bold: true
-                        }
+                    HoverHandler {
+                        enabled: root.compactHeight
+                        cursorShape: Qt.PointingHandCursor
+                    }
+
+                    TapHandler {
+                        enabled: root.compactHeight
+                        acceptedButtons: Qt.LeftButton
+                        onTapped: root.activeTab = (root.activeTab === "dashboard") ? "notifications" : "dashboard"
                     }
                 }
 
@@ -379,40 +407,174 @@ PanelWindow {
                 }
             }
 
-            // --- 2. Quick Toggles: DND, Notif Blur, Stream Shield, Connectivity ---
+            // --- 1b. Compact 2-Tab Bar (only shown on shorter screens < 950px height) ---
+            Rectangle {
+                visible: root.compactHeight
+                Layout.fillWidth: true
+                implicitHeight: Math.round(34 * root.uiScale)
+                radius: Math.round(Theme.radius * root.uiScale)
+                color: Theme.surface
+
+                RowLayout {
+                    anchors {
+                        fill: parent
+                        margins: Math.round(3 * root.uiScale)
+                    }
+                    spacing: Math.round(4 * root.uiScale)
+
+                    Rectangle {
+                        readonly property bool active: root.activeTab === "notifications"
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        radius: Math.max(4, Math.round((Theme.radius - 2) * root.uiScale))
+                        color: active
+                            ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.18)
+                            : (notifTabHover.hovered ? Theme.muted : "transparent")
+                        border.width: active ? 1 : 0
+                        border.color: Theme.accent
+
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: Math.round(6 * root.uiScale)
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: Notifications.dnd ? "󰂛" : "󰂚"
+                                color: parent.parent.active ? Theme.accent : Theme.muted
+                                font { family: Theme.fontFamily; pixelSize: Math.round(Theme.fontSize * root.uiScale) }
+                            }
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: Notifications.totalCount > 0
+                                    ? ("Notifications (" + Notifications.totalCount + ")")
+                                    : "Notifications"
+                                color: parent.parent.active ? Theme.accent : Theme.fg
+                                font {
+                                    family: Theme.fontFamily
+                                    pixelSize: Math.round((Theme.fontSize - 1) * root.uiScale)
+                                    bold: parent.parent.active
+                                }
+                            }
+                        }
+
+                        HoverHandler { id: notifTabHover; cursorShape: Qt.PointingHandCursor }
+                        TapHandler {
+                            acceptedButtons: Qt.LeftButton
+                            onTapped: root.activeTab = "notifications"
+                        }
+                    }
+
+                    Rectangle {
+                        readonly property bool active: root.activeTab === "dashboard"
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        radius: Math.max(4, Math.round((Theme.radius - 2) * root.uiScale))
+                        color: active
+                            ? Qt.rgba(Theme.blue.r, Theme.blue.g, Theme.blue.b, 0.18)
+                            : (dashTabHover.hovered ? Theme.muted : "transparent")
+                        border.width: active ? 1 : 0
+                        border.color: Theme.blue
+
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: Math.round(6 * root.uiScale)
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "󰃭"
+                                color: parent.parent.active ? Theme.blue : Theme.muted
+                                font { family: Theme.fontFamily; pixelSize: Math.round(Theme.fontSize * root.uiScale) }
+                            }
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "Controls & Cal"
+                                color: parent.parent.active ? Theme.blue : Theme.fg
+                                font {
+                                    family: Theme.fontFamily
+                                    pixelSize: Math.round((Theme.fontSize - 1) * root.uiScale)
+                                    bold: parent.parent.active
+                                }
+                            }
+                        }
+
+                        HoverHandler { id: dashTabHover; cursorShape: Qt.PointingHandCursor }
+                        TapHandler {
+                            acceptedButtons: Qt.LeftButton
+                            onTapped: root.activeTab = "dashboard"
+                        }
+                    }
+                }
+            }
+
+            // --- 2. Primary Quick Toggles (DND, Notif Blur, Stream Shield) ---
             SidebarQuickToggles {
+                visible: root.showNotificationsPane
                 Layout.fillWidth: true
                 uiScale: root.uiScale
+                showPrimaryRow: true
+                showConnectivityRow: !root.compactHeight
                 onNetworkRequested: tab => {
                     root.close();
                     Qt.callLater(() => ShellState.openNetwork(tab));
                 }
             }
 
-            // --- 2b. Active Media Controls (auto-hides when nothing is playing/paused) ---
-            MediaCard {
+            // --- 3. Dashboard Widgets (Connectivity in compact mode, Media, Stats, Privacy) ---
+            Flickable {
+                id: dashboardFlick
+                visible: root.showDashboardPane
                 Layout.fillWidth: true
-                uiScale: root.uiScale
-            }
+                Layout.fillHeight: root.compactHeight
+                Layout.preferredHeight: root.compactHeight ? -1 : dashboardCol.implicitHeight
+                contentWidth: width
+                contentHeight: dashboardCol.implicitHeight
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                interactive: root.compactHeight && contentHeight > height
 
-            // --- 3. System Stats & Peripherals Overview ---
-            SidebarStatsCard {
-                Layout.fillWidth: true
-                uiScale: root.uiScale
-                onAudioRequested: {
-                    root.close();
-                    Qt.callLater(() => ShellState.openAudio());
+                ColumnLayout {
+                    id: dashboardCol
+                    width: dashboardFlick.width
+                    spacing: Math.round(10 * root.uiScale)
+
+                    SidebarQuickToggles {
+                        visible: root.compactHeight
+                        Layout.fillWidth: true
+                        uiScale: root.uiScale
+                        showPrimaryRow: false
+                        showConnectivityRow: true
+                        onNetworkRequested: tab => {
+                            root.close();
+                            Qt.callLater(() => ShellState.openNetwork(tab));
+                        }
+                    }
+
+                    MediaCard {
+                        Layout.fillWidth: true
+                        uiScale: root.uiScale
+                    }
+
+                    SidebarStatsCard {
+                        Layout.fillWidth: true
+                        uiScale: root.uiScale
+                        onAudioRequested: {
+                            root.close();
+                            Qt.callLater(() => ShellState.openAudio());
+                        }
+                    }
+
+                    SidebarPrivacyCard {
+                        Layout.fillWidth: true
+                        uiScale: root.uiScale
+                    }
                 }
-            }
-
-            // --- 4. Privacy Active Capture & Stream Shield Card ---
-            SidebarPrivacyCard {
-                Layout.fillWidth: true
-                uiScale: root.uiScale
             }
 
             // --- 5. Notifications Header + Scrollable Feed ---
             RowLayout {
+                visible: root.showNotificationsPane
                 Layout.fillWidth: true
                 spacing: Math.round(8 * root.uiScale)
 
@@ -502,6 +664,7 @@ PanelWindow {
             }
 
             Item {
+                visible: root.showNotificationsPane
                 Layout.fillWidth: true
                 Layout.fillHeight: true
 
@@ -571,9 +734,10 @@ PanelWindow {
                 }
             }
 
-            // --- 6. Always-visible Calendar anchored at bottom ---
+            // --- 6. Calendar anchored at bottom (on dashboard tab in compact height, always on tall screens) ---
             CalendarWidget {
                 id: calendarWidget
+                visible: root.showDashboardPane
                 Layout.fillWidth: true
                 uiScale: root.uiScale
             }
@@ -581,7 +745,11 @@ PanelWindow {
             // --- 7. Keyboard hint footer ---
             Text {
                 Layout.fillWidth: true
-                text: "j/k nav · d dismiss · r peek · b blur · m dnd · s shield · [/] month · q close"
+                text: root.compactHeight
+                    ? (root.activeTab === "notifications"
+                        ? "tab controls · j/k nav · d dismiss · r peek · b blur · m dnd"
+                        : "tab notifs · [/] month · t today · b blur · m dnd · q close")
+                    : "j/k nav · d dismiss · r peek · b blur · m dnd · s shield · [/] month · q close"
                 color: Theme.muted
                 elide: Text.ElideRight
                 font {

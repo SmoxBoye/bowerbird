@@ -134,9 +134,12 @@ Rectangle {
             }
         }
 
-        // Wireless Mouse & Headset battery row
+        // Wireless Mouse, Headset & Laptop Battery row (side-by-side when <=2 shown; battery drops to own row if all 3 shown)
+        readonly property bool showLaptop: Config.stats.showLaptopBattery && Power.hasLaptopBattery
+        readonly property bool laptopInline: showLaptop && !(Config.stats.showMouseBattery && Config.stats.showHeadsetBattery)
+
         RowLayout {
-            visible: Config.stats.showMouseBattery || Config.stats.showHeadsetBattery
+            visible: Config.stats.showMouseBattery || Config.stats.showHeadsetBattery || statsOverviewCol.laptopInline
             Layout.fillWidth: true
             spacing: Math.round(8 * root.uiScale)
 
@@ -251,11 +254,64 @@ Rectangle {
                     onTapped: root.audioRequested()
                 }
             }
+
+            Rectangle {
+                visible: statsOverviewCol.laptopInline
+                Layout.fillWidth: true
+                implicitHeight: Math.round(30 * root.uiScale)
+                radius: Math.round(6 * root.uiScale)
+                color: Theme.bg
+
+                RowLayout {
+                    anchors {
+                        fill: parent
+                        leftMargin: Math.round(10 * root.uiScale)
+                        rightMargin: Math.round(10 * root.uiScale)
+                    }
+                    spacing: Math.round(6 * root.uiScale)
+
+                    Text {
+                        text: Power.laptopIcon
+                        color: Power.laptopLow
+                            ? Theme.red
+                            : ((Power.laptopCharging || Power.laptopFull)
+                                ? Theme.green
+                                : (Power.laptopPercent <= 35 ? Theme.yellow : Theme.blue))
+                        font {
+                            family: Theme.fontFamily
+                            pixelSize: Math.round((Theme.fontSize + 1) * root.uiScale)
+                        }
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: Power.laptopStatusDetail || "Battery"
+                        color: Theme.muted
+                        elide: Text.ElideRight
+                        font {
+                            family: Theme.fontFamily
+                            pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
+                        }
+                    }
+
+                    Text {
+                        text: Power.laptopLabel
+                        color: Power.laptopLow
+                            ? Theme.red
+                            : ((Power.laptopCharging || Power.laptopFull) ? Theme.green : Theme.fg)
+                        font {
+                            family: Theme.fontFamily
+                            pixelSize: Math.round(Theme.fontSize * root.uiScale)
+                            bold: true
+                        }
+                    }
+                }
+            }
         }
 
-        // Laptop battery row (only shown when a laptop battery is present)
+        // Dedicated laptop battery row when both Mouse and Headset are also shown
         Rectangle {
-            visible: Config.stats.showLaptopBattery && Power.hasLaptopBattery
+            visible: statsOverviewCol.showLaptop && !statsOverviewCol.laptopInline
             Layout.fillWidth: true
             implicitHeight: Math.round(30 * root.uiScale)
             radius: Math.round(6 * root.uiScale)

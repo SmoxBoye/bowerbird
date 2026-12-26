@@ -7,12 +7,15 @@ ColumnLayout {
     id: root
 
     property real uiScale: 1.0
+    property bool showPrimaryRow: true
+    property bool showConnectivityRow: true
 
     signal networkRequested(string tab)
 
     spacing: Math.round(8 * uiScale)
 
     RowLayout {
+        visible: root.showPrimaryRow
         Layout.fillWidth: true
         spacing: Math.round(8 * root.uiScale)
 
@@ -162,7 +165,7 @@ ColumnLayout {
 
     // Connectivity split quick toggles: Wi-Fi, Bluetooth, VPN
     RowLayout {
-        visible: Network.hasWifi || Network.hasBluetooth || Network.hasVpnSection
+        visible: root.showConnectivityRow && (Network.hasWifi || Network.hasBluetooth || Network.hasVpnSection)
         Layout.fillWidth: true
         spacing: Math.round(8 * root.uiScale)
 
