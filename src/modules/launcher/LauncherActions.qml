@@ -92,6 +92,40 @@ Scope {
         },
         {
             kind: "action",
+            id: "action-clipboard",
+            title: "Clipboard History",
+            subtitle: Clipboard.privacyPaused
+                ? "Browse saved clips (recording paused for privacy)"
+                : "Search, preview, and paste recent clipboard history (c )",
+            glyph: "󰅌",
+            accentColor: Theme.accent,
+            destructive: false,
+            keywords: "clipboard history copy paste cliphist text image c"
+        },
+        {
+            kind: "action",
+            id: "action-timers",
+            title: "Timers & Countdown",
+            subtitle: Timers.hasTimers
+                ? (Timers.timers.length + " active timer(s) · manage or start new (t )")
+                : "Start a countdown timer or Pomodoro (t 15m pasta)",
+            glyph: "󱎫",
+            accentColor: Theme.green,
+            destructive: false,
+            keywords: "timer countdown pomodoro alarm stopwatch clock t"
+        },
+        {
+            kind: "action",
+            id: "action-emoji",
+            title: "Emoji & Nerd Font Picker",
+            subtitle: "Search emojis and Nerd Font glyphs to copy (e )",
+            glyph: "󰞅",
+            accentColor: Theme.yellow,
+            destructive: false,
+            keywords: "emoji nerd font icon glyph symbol copy picker e"
+        },
+        {
+            kind: "action",
             id: "action-notifications",
             title: "Sidebar & Notifications",
             subtitle: Notifications.totalCount > 0
@@ -399,6 +433,18 @@ Scope {
         case "action-power-performance":
             Power.setPowerProfileByName("performance");
             return false;
+        case "action-clipboard":
+            if (setQueryFn)
+                setQueryFn("c ");
+            return true;
+        case "action-timers":
+            if (setQueryFn)
+                setQueryFn("t ");
+            return true;
+        case "action-emoji":
+            if (setQueryFn)
+                setQueryFn("e ");
+            return true;
         case "action-notifications":
             closeFn();
             Qt.callLater(() => ShellState.openNotifications());
@@ -481,6 +527,49 @@ Scope {
 
         if (item.kind === "calc" || item.kind === "yaku") {
             Quickshell.clipboardText = item.copyValue;
+            closeFn();
+            return;
+        }
+
+        if (item.kind === "emoji") {
+            if (item.id)
+                LauncherHistory.recordUse(item.id);
+            Quickshell.clipboardText = item.copyValue;
+            closeFn();
+            return;
+        }
+
+        if (item.kind === "clipboard") {
+            Clipboard.copyEntry(item.clipEntry);
+            closeFn();
+            return;
+        }
+
+        if (item.kind === "clipboard-wipe") {
+            Clipboard.wipeAll();
+            closeFn();
+            return;
+        }
+
+        if (item.kind === "clipboard-pause") {
+            Clipboard.toggleManualPause();
+            closeFn();
+            return;
+        }
+
+        if (item.kind === "timer-start") {
+            Timers.start(item.timerSeconds, item.timerLabel);
+            closeFn();
+            return;
+        }
+
+        if (item.kind === "timer-item") {
+            Timers.togglePause(item.timerId);
+            return;
+        }
+
+        if (item.kind === "timer-cancel-all") {
+            Timers.cancelAll();
             closeFn();
             return;
         }

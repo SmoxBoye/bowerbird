@@ -201,6 +201,10 @@ RowLayout {
         }
     }
 
+    TimerPill {
+        uiScale: root.uiScale
+    }
+
     Pill {
         id: clockPill
         uiScale: root.uiScale

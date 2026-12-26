@@ -9,6 +9,7 @@ Singleton {
 
     property bool doorsHeld: false
     property bool launcherOpen: false
+    property string launcherInitialQuery: ""
     property bool audioOpen: false
     property bool kiwiOpen: false
     property bool networkOpen: false
@@ -29,7 +30,19 @@ Singleton {
     function toggleLauncher() {
         const next = !launcherOpen;
         closeOverlays();
+        launcherInitialQuery = "";
         launcherOpen = next;
+    }
+
+    function openLauncherWithPrefix(prefix) {
+        const p = String(prefix || "");
+        if (launcherOpen && launcherInitialQuery === p) {
+            launcherOpen = false;
+            return;
+        }
+        closeOverlays();
+        launcherInitialQuery = p;
+        launcherOpen = true;
     }
 
     function toggleAudio() {

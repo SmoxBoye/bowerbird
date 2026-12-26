@@ -12,3 +12,5 @@ singleton Notifications 1.0 Notifications.qml
 singleton StreamShield 1.0 StreamShield.qml
 singleton Network 1.0 Network.qml
 singleton Brightness 1.0 Brightness.qml
+singleton Timers 1.0 Timers.qml
+singleton Clipboard 1.0 Clipboard.qml

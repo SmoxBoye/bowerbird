@@ -158,6 +158,24 @@ ShellRoot {
         onPressed: if (!ShellState.locked) ShellState.toggleCaffeine()
     }
 
+    GlobalShortcut {
+        name: "toggle-clipboard"
+        description: "Open Bowerbird clipboard history"
+        onPressed: if (!ShellState.locked && Config.modules.clipboard) ShellState.openLauncherWithPrefix("c ")
+    }
+
+    GlobalShortcut {
+        name: "toggle-timers"
+        description: "Open Bowerbird timers in launcher"
+        onPressed: if (!ShellState.locked && Config.modules.timers) ShellState.openLauncherWithPrefix("t ")
+    }
+
+    GlobalShortcut {
+        name: "toggle-emoji"
+        description: "Open Bowerbird Emoji & Nerd Font picker"
+        onPressed: if (!ShellState.locked && Config.modules.emoji) ShellState.openLauncherWithPrefix("e ")
+    }
+
     IpcHandler {
         target: "bowerbird"
 
@@ -265,6 +283,30 @@ ShellRoot {
 
         function toggleCaffeine(): void {
             ShellState.toggleCaffeine();
+        }
+
+        function toggleClipboard(): void {
+            if (Config.modules.clipboard)
+                ShellState.openLauncherWithPrefix("c ");
+        }
+
+        function toggleTimers(): void {
+            if (Config.modules.timers)
+                ShellState.openLauncherWithPrefix("t ");
+        }
+
+        function toggleEmoji(): void {
+            if (Config.modules.emoji)
+                ShellState.openLauncherWithPrefix("e ");
+        }
+
+        function startTimer(spec: string): void {
+            if (Config.modules.timers)
+                Timers.startFromQuery(spec);
+        }
+
+        function cancelTimers(): void {
+            Timers.cancelAll();
         }
 
         function toggleInputMethod(): void {

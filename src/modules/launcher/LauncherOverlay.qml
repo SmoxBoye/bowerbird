@@ -6,6 +6,7 @@ import qs.config
 import qs.services
 import "Calculator.js" as Calc
 import "RiichiYaku.js" as Riichi
+import "EmojiData.js" as EmojiData
 
 PanelWindow {
     id: root
@@ -35,12 +36,16 @@ PanelWindow {
     function open() {
         activeScreen = ShellState.pickFocusedScreen();
         openTimestamp = Date.now();
-        searchInput.text = "";
-        queryText = "";
+        const initQ = ShellState.launcherInitialQuery || "";
+        ShellState.launcherInitialQuery = "";
+        searchInput.text = initQ;
+        queryText = initQ;
         selectedIndex = 0;
         resultsFlick.contentY = 0;
         cancelConfirm();
         launcherProviders.onLauncherOpened();
+        if (Config.modules.clipboard && /^(c\s|clip(\s|$))/i.test(initQ))
+            Clipboard.refresh();
         // Briefly take Exclusive focus on map so typing works immediately even
         // if the cursor is elsewhere, then relax to OnDemand so focusing/pasting
         // on another monitor works normally while open.
@@ -48,7 +53,10 @@ PanelWindow {
         shown = true;
         releaseFocusGrabTimer.restart();
         searchInput.forceActiveFocus();
-        Qt.callLater(() => searchInput.forceActiveFocus());
+        Qt.callLater(() => {
+            searchInput.forceActiveFocus();
+            searchInput.cursorPosition = searchInput.text.length;
+        });
     }
 
     Timer {
@@ -102,6 +110,12 @@ PanelWindow {
             return "shell";
         if (/^(mj\s|yaku(\s|$))/i.test(queryText))
             return "yaku";
+        if (Config.modules.clipboard && /^(c\s|clip(\s|$))/i.test(queryText))
+            return "clipboard";
+        if (Config.modules.timers && /^(t\s|timer(\s|$))/i.test(queryText))
+            return "timer";
+        if (Config.modules.emoji && /^(e\s|em(\s|$))/i.test(queryText))
+            return "emoji";
         if (matchedProviderHit)
             return "provider";
         return "all";
@@ -110,11 +124,29 @@ PanelWindow {
     readonly property string strippedQuery: {
         if (activeMode === "yaku")
             return queryText.replace(/^(mj|yaku)\s*/i, "").trim();
+        if (activeMode === "clipboard")
+            return queryText.replace(/^(c|clip)\s*/i, "").trim();
+        if (activeMode === "timer")
+            return queryText.replace(/^(t|timer)\s*/i, "").trim();
+        if (activeMode === "emoji")
+            return queryText.replace(/^(e|em)\s*/i, "").trim();
         if (activeMode === "provider")
             return matchedProviderHit ? matchedProviderHit.strippedQuery : "";
         if (activeMode !== "all")
             return queryText.slice(1).trim();
         return queryText.trim();
+    }
+
+    onActiveModeChanged: {
+        if (shown && activeMode === "clipboard")
+            Clipboard.refresh();
+        else if (activeMode !== "clipboard")
+            Clipboard.clearPreview();
+    }
+
+    onSelectedResultChanged: {
+        if (shown && activeMode === "clipboard" && selectedResult && selectedResult.kind === "clipboard" && selectedResult.clipEntry)
+            Clipboard.requestPreview(selectedResult.clipEntry);
     }
 
     function yakuTierColor(tier) {
@@ -199,6 +231,11 @@ PanelWindow {
             return [];
         const _historyRev = LauncherHistory.revision;
         const _provRev = launcherProviders.revision;
+        const _clipRev = Clipboard.revision;
+        const _clipPrevId = Clipboard.previewId;
+        const _clipPrevTxt = Clipboard.previewText;
+        const _clipPrevImg = Clipboard.previewImageSource;
+        const _timerRev = Timers.revision;
         const now = openTimestamp > 0 ? openTimestamp : Date.now();
         const mode = activeMode;
         const q = strippedQuery;
@@ -281,6 +318,202 @@ PanelWindow {
             for (let yi = 0; yi < hits.length; yi++)
                 list.push(makeYakuResult(hits[yi]));
             return list;
+        }
+
+        // 2b-clip. Clipboard History (c / clip prefix)
+        if (mode === "clipboard") {
+            if (!Clipboard.available && Clipboard.checked)
+                return list;
+
+            const lowQ = q.toLowerCase();
+            if (lowQ === "clear" || lowQ === "wipe") {
+                list.push({
+                    kind: "clipboard-wipe",
+                    id: "clip-wipe-all",
+                    title: "Clear All Clipboard History",
+                    subtitle: "Permanently wipe " + Clipboard.entries.length + " saved clipboard entries",
+                    icon: "",
+                    glyph: "󰆴",
+                    accentColor: Theme.red,
+                    destructive: true,
+                    score: 10000,
+                    frecency: 0
+                });
+            } else if (lowQ === "pause" || lowQ === "resume") {
+                list.push({
+                    kind: "clipboard-pause",
+                    id: "clip-pause-toggle",
+                    title: Clipboard.manualPaused ? "Resume Clipboard Recording" : "Pause Clipboard Recording",
+                    subtitle: Clipboard.privacyPaused
+                        ? "Recording is currently paused"
+                        : "Stop storing newly copied items until resumed",
+                    icon: "",
+                    glyph: Clipboard.manualPaused ? "󰐊" : "󰏤",
+                    accentColor: Theme.yellow,
+                    destructive: false,
+                    score: 10000,
+                    frecency: 0
+                });
+            }
+
+            const entries = Clipboard.entries;
+            for (let ci = 0; ci < entries.length && list.length < maxItems; ci++) {
+                const e = entries[ci];
+                if (q.length > 0 && !e.text.toLowerCase().includes(lowQ))
+                    continue;
+                const hidden = streamPrivacyActive;
+                const isSelectedPreview = (_clipPrevId === e.id);
+                const previewObj = hidden
+                    ? {
+                        title: e.isImage ? "Image (Hidden)" : "Clipboard Entry (Hidden)",
+                        subtitle: "Preview hidden while streaming privacy is active",
+                        badge: "PRIVATE",
+                        tags: [],
+                        body: "Press Enter to copy · Ctrl+D to delete",
+                        imageSource: ""
+                    }
+                    : {
+                        title: e.isImage ? "Clipboard Image" : "Clipboard Text",
+                        subtitle: e.isImage ? e.imageMeta : ("Entry #" + e.id + " · Enter to copy · Ctrl+D to delete"),
+                        badge: e.isImage ? e.imageFormat.toUpperCase() : "TEXT",
+                        tags: Clipboard.privacyPaused ? ["Recording Paused"] : [],
+                        body: e.isImage ? "" : (isSelectedPreview ? (_clipPrevTxt || e.text) : e.text),
+                        imageSource: (e.isImage && isSelectedPreview) ? _clipPrevImg : ""
+                    };
+                list.push({
+                    kind: "clipboard",
+                    id: "clip-" + e.id,
+                    title: hidden ? (e.isImage ? "Image entry (hidden)" : "Text entry (hidden)") : e.text,
+                    subtitle: e.isImage ? ("Image · " + e.imageMeta) : ("Enter to copy · Ctrl+D to delete"),
+                    icon: "",
+                    glyph: e.isImage ? "󰋩" : "󰅌",
+                    accentColor: e.isImage ? Theme.blue : Theme.accent,
+                    destructive: false,
+                    badge: e.isImage ? "IMG" : "",
+                    clipEntry: e,
+                    preview: previewObj,
+                    score: 1000 - ci,
+                    frecency: 0
+                });
+            }
+            return list;
+        }
+
+        // 2b-timer. Timers (t / timer prefix)
+        if (mode === "timer") {
+            const parsed = Timers.parseInput(q);
+            if (parsed) {
+                const durStr = Timers.formatShortDuration(parsed.seconds);
+                list.push({
+                    kind: "timer-start",
+                    id: "timer-start-" + parsed.seconds + "-" + parsed.label,
+                    title: "Start " + durStr + " timer" + (parsed.label ? (" · " + parsed.label) : ""),
+                    subtitle: "Enter to start countdown in bar",
+                    icon: "",
+                    glyph: "󱎫",
+                    accentColor: Theme.green,
+                    destructive: false,
+                    timerSeconds: parsed.seconds,
+                    timerLabel: parsed.label,
+                    score: 10000,
+                    frecency: 0
+                });
+            }
+
+            // Active timers
+            const active = Timers.timers;
+            for (let ti = 0; ti < active.length; ti++) {
+                const t = active[ti];
+                const remStr = t.finished ? "Done!" : Timers.formatRemaining(t.remainingSeconds);
+                list.push({
+                    kind: "timer-item",
+                    id: "timer-active-" + t.id,
+                    title: (t.label ? (t.label + " · ") : "Timer · ") + remStr,
+                    subtitle: t.finished
+                        ? "Finished · Enter to dismiss"
+                        : (t.paused ? "Paused · Enter to resume · Ctrl+D to cancel" : "Running · Enter to pause · Ctrl+D to cancel"),
+                    icon: "",
+                    glyph: t.paused ? "󰏤" : "󱎫",
+                    accentColor: t.finished ? Theme.green : (t.paused ? Theme.muted : Theme.yellow),
+                    destructive: false,
+                    badge: t.finished ? "DONE" : (t.paused ? "PAUSED" : "LIVE"),
+                    timerId: t.id,
+                    score: 9000 - ti,
+                    frecency: 0
+                });
+            }
+
+            if (active.length > 1 && (q.length === 0 || "clear cancel stop".includes(q.toLowerCase()))) {
+                list.push({
+                    kind: "timer-cancel-all",
+                    id: "timer-cancel-all",
+                    title: "Cancel All Timers",
+                    subtitle: "Stop all " + active.length + " active timers",
+                    icon: "",
+                    glyph: "󰅖",
+                    accentColor: Theme.red,
+                    destructive: false,
+                    score: 8000,
+                    frecency: 0
+                });
+            }
+
+            // Quick presets when no custom duration typed
+            if (!parsed) {
+                const presets = [
+                    { sec: 300, label: "", title: "5m Timer", sub: "Quick 5-minute countdown" },
+                    { sec: 600, label: "", title: "10m Timer", sub: "10-minute countdown" },
+                    { sec: 900, label: "", title: "15m Timer", sub: "15-minute countdown" },
+                    { sec: 1500, label: "Pomodoro", title: "25m Pomodoro", sub: "25-minute focus session" }
+                ];
+                for (let pi = 0; pi < presets.length && list.length < maxItems; pi++) {
+                    const p = presets[pi];
+                    if (q.length > 0 && !p.title.toLowerCase().includes(q.toLowerCase()))
+                        continue;
+                    list.push({
+                        kind: "timer-start",
+                        id: "timer-preset-" + p.sec,
+                        title: p.title,
+                        subtitle: p.sub,
+                        icon: "",
+                        glyph: "󱎫",
+                        accentColor: Theme.accent,
+                        destructive: false,
+                        timerSeconds: p.sec,
+                        timerLabel: p.label,
+                        score: 500 - pi,
+                        frecency: 0
+                    });
+                }
+            }
+            return list.slice(0, maxItems);
+        }
+
+        // 2b-emoji. Emoji & Nerd Font Picker (e / em prefix)
+        if (mode === "emoji") {
+            const hits = EmojiData.search(q, 48);
+            for (let ei = 0; ei < hits.length; ei++) {
+                const em = hits[ei];
+                const eid = "emoji-" + em.ch;
+                const frec = LauncherHistory.scoreFor(eid, now);
+                list.push({
+                    kind: "emoji",
+                    id: eid,
+                    title: em.name,
+                    subtitle: em.aliases + "  ·  Enter to copy",
+                    icon: "",
+                    glyph: em.ch,
+                    accentColor: em.cat === "Nerd Font" ? Theme.blue : Theme.yellow,
+                    destructive: false,
+                    badge: em.cat === "Nerd Font" ? "NERD" : "EMOJI",
+                    copyValue: em.ch,
+                    score: (q.length === 0 ? 100 : (1000 - ei * 5)) + LauncherHistory.boostForScore(frec),
+                    frecency: frec
+                });
+            }
+            if (q.length === 0)
+                list.sort((a, b) => b.frecency - a.frecency || b.score - a.score);
+            return list.slice(0, Math.max(maxItems, 12));
         }
 
         // 2c. Unified Mahjong lookup for distinctive terms (no prefix needed)
@@ -581,6 +814,12 @@ PanelWindow {
                                 return "󰆍";
                             if (root.activeMode === "yaku")
                                 return "麻";
+                            if (root.activeMode === "clipboard")
+                                return "󰅌";
+                            if (root.activeMode === "timer")
+                                return "󱎫";
+                            if (root.activeMode === "emoji")
+                                return "󰞅";
                             if (root.activeMode === "provider" && root.activeProvider)
                                 return root.activeProvider.glyph;
                             return "󰍉";
@@ -594,6 +833,12 @@ PanelWindow {
                                 return Theme.accent;
                             if (root.activeMode === "yaku")
                                 return Theme.green;
+                            if (root.activeMode === "clipboard")
+                                return Theme.accent;
+                            if (root.activeMode === "timer")
+                                return Theme.green;
+                            if (root.activeMode === "emoji")
+                                return Theme.yellow;
                             if (root.activeMode === "provider" && root.activeProvider)
                                 return root.activeProvider.accentColor;
                             return Theme.accent;
@@ -636,6 +881,17 @@ PanelWindow {
                             } else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_R) {
                                 if (root.activeMode === "provider" && root.activeProvider && root.activeProvider.type === "command") {
                                     launcherProviders.refreshProvider(root.activeProvider.id, root.queryText);
+                                    event.accepted = true;
+                                } else if (root.activeMode === "clipboard") {
+                                    Clipboard.refresh();
+                                    event.accepted = true;
+                                }
+                            } else if (((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_D) || event.key === Qt.Key_Delete) {
+                                if (root.activeMode === "clipboard" && root.selectedResult && root.selectedResult.kind === "clipboard") {
+                                    Clipboard.deleteEntry(root.selectedResult.clipEntry);
+                                    event.accepted = true;
+                                } else if (root.activeMode === "timer" && root.selectedResult && root.selectedResult.kind === "timer-item") {
+                                    Timers.cancel(root.selectedResult.timerId);
                                     event.accepted = true;
                                 }
                             }
@@ -704,6 +960,12 @@ PanelWindow {
                                     return "CMD";
                                 if (root.activeMode === "yaku")
                                     return "YAKU";
+                                if (root.activeMode === "clipboard")
+                                    return Clipboard.privacyPaused ? "CLIP · PAUSED" : "CLIP";
+                                if (root.activeMode === "timer")
+                                    return "TIMER";
+                                if (root.activeMode === "emoji")
+                                    return "EMOJI";
                                 if (root.activeMode === "provider" && root.activeProvider) {
                                     const loading = launcherProviders.isProviderLoading(root.activeProvider.id);
                                     return root.activeProvider.badge + (loading ? " …" : "");
@@ -711,10 +973,12 @@ PanelWindow {
                                 return "RUN";
                             }
                             color: {
-                                if (root.activeMode === "calc" || root.activeMode === "yaku")
+                                if (root.activeMode === "calc" || root.activeMode === "yaku" || root.activeMode === "timer")
                                     return Theme.green;
-                                if (root.activeMode === "actions")
+                                if (root.activeMode === "actions" || root.activeMode === "emoji")
                                     return Theme.yellow;
+                                if (root.activeMode === "clipboard")
+                                    return Clipboard.privacyPaused ? Theme.yellow : Theme.accent;
                                 if (root.activeMode === "provider" && root.activeProvider)
                                     return root.activeProvider.accentColor;
                                 return Theme.accent;
@@ -786,6 +1050,17 @@ PanelWindow {
                                 return "Type a shell command to run";
                             if (root.activeMode === "yaku")
                                 return "Try: flush, 2 han open, yakuman, furiten, or 3 han 40 fu";
+                            if (root.activeMode === "clipboard") {
+                                if (Clipboard.loading)
+                                    return "Loading clipboard history…";
+                                if (Clipboard.checked && !Clipboard.available)
+                                    return "cliphist not installed (enable programs.bowerbird.features.clipboard)";
+                                return root.strippedQuery.length > 0 ? "No matching clipboard entries" : "Clipboard history is empty";
+                            }
+                            if (root.activeMode === "timer")
+                                return "Type a duration, e.g. 15m pasta, 25m, 1h30m, or 90s";
+                            if (root.activeMode === "emoji")
+                                return "Try: fire, check, wifi, nix, coffee, or nerd";
                             if (root.activeMode === "provider" && root.activeProvider) {
                                 if (providerErr)
                                     return "Provider error: " + providerErr;
@@ -817,10 +1092,10 @@ PanelWindow {
                 uiScale: root.uiScale
             }
 
-            // Generic detail preview card when a custom provider item defines preview metadata
+            // Generic detail preview card for custom providers and clipboard entries
             LauncherDetailPreview {
                 visible: root.selectedResult !== null
-                    && root.selectedResult.kind === "provider"
+                    && (root.selectedResult.kind === "provider" || root.selectedResult.kind === "clipboard")
                     && !!root.selectedResult.preview
                     && root.pendingAction === null
                 selectedItem: root.selectedResult
@@ -848,7 +1123,11 @@ PanelWindow {
                 Text {
                     Layout.fillWidth: true
                     elide: Text.ElideRight
-                    text: "= math  ·  : actions  ·  > shell  ·  mj yaku"
+                    text: "= math  ·  : actions  ·  > shell"
+                        + (Config.modules.clipboard ? "  ·  c clip" : "")
+                        + (Config.modules.timers ? "  ·  t timer" : "")
+                        + (Config.modules.emoji ? "  ·  e emoji" : "")
+                        + "  ·  mj yaku"
                         + (launcherProviders.footerHintSegment ? ("  ·  " + launcherProviders.footerHintSegment) : "")
                     color: Theme.muted
                     font {

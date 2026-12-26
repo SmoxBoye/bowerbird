@@ -8,7 +8,7 @@ Rectangle {
     property var selectedItem: null
     property real uiScale: 1.0
 
-    readonly property var preview: (selectedItem && selectedItem.kind === "provider" && selectedItem.preview)
+    readonly property var preview: (selectedItem && selectedItem.preview)
         ? selectedItem.preview
         : null
     readonly property color accentColor: selectedItem && selectedItem.accentColor
@@ -123,6 +123,24 @@ Rectangle {
             }
         }
 
+        // Optional image thumbnail preview (e.g. clipboard image history)
+        Rectangle {
+            visible: !!root.preview && root.preview.imageSource && root.preview.imageSource.length > 0
+            Layout.fillWidth: true
+            implicitHeight: Math.round(140 * root.uiScale)
+            radius: Math.round(Theme.radius * root.uiScale)
+            color: Theme.bg
+            clip: true
+
+            Image {
+                anchors.fill: parent
+                anchors.margins: Math.round(6 * root.uiScale)
+                source: (root.preview && root.preview.imageSource) ? root.preview.imageSource : ""
+                fillMode: Image.PreserveAspectFit
+                asynchronous: true
+            }
+        }
+
         // Detail body text
         Text {
             visible: !!root.preview && root.preview.body !== ""
@@ -130,6 +148,8 @@ Rectangle {
             text: root.preview ? root.preview.body : ""
             color: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.92)
             wrapMode: Text.Wrap
+            maximumLineCount: 10
+            elide: Text.ElideRight
             lineHeight: 1.22
             font {
                 family: Theme.fontFamily

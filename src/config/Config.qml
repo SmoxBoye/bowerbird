@@ -30,6 +30,7 @@ Singleton {
     readonly property alias kiwi: adapter.kiwi
     readonly property alias network: adapter.network
     readonly property alias lock: adapter.lock
+    readonly property alias timers: adapter.timers
     readonly property alias notifications: adapter.notifications
     readonly property alias modules: adapter.modules
 
@@ -265,6 +266,11 @@ Singleton {
                 property bool showPowerActions: true
             }
 
+            property JsonObject timers: JsonObject {
+                property bool playSound: true
+                property string soundPath: "/run/current-system/sw/share/sounds/freedesktop/stereo/complete.oga"
+            }
+
             property JsonObject notifications: JsonObject {
                 property string position: "top-right" // top-right, top-left, bottom-right, bottom-left
                 property int popupWidth: 420
@@ -295,6 +301,9 @@ Singleton {
                 property bool notifications: true
                 property bool osd: true
                 property bool lock: true
+                property bool clipboard: true
+                property bool timers: true
+                property bool emoji: true
             }
         }
     }
