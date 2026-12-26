@@ -3,9 +3,22 @@
   stdenvNoCC,
   makeWrapper,
   quickshell,
-  headsetcontrol,
+  headsetcontrol ? null,
+  brightnessctl ? null,
+  cliphist ? null,
+  wl-clipboard ? null,
+  enableHeadset ? true,
+  enableBrightness ? false,
+  enableClipboard ? false,
 }:
 
+let
+  runtimeDeps =
+    lib.optional (enableHeadset && headsetcontrol != null) headsetcontrol
+    ++ lib.optional (enableBrightness && brightnessctl != null) brightnessctl
+    ++ lib.optionals (enableClipboard && cliphist != null) [ cliphist ]
+    ++ lib.optionals (enableClipboard && wl-clipboard != null) [ wl-clipboard ];
+in
 stdenvNoCC.mkDerivation {
   pname = "bowerbird";
   version = "0.2.0";
@@ -27,7 +40,7 @@ stdenvNoCC.mkDerivation {
 
     makeWrapper ${quickshell}/bin/qs $out/bin/bowerbird \
       --add-flags "-p $out/share/bowerbird" \
-      --prefix PATH : ${lib.makeBinPath [ headsetcontrol ]}
+      ${lib.optionalString (runtimeDeps != [ ]) "--prefix PATH : ${lib.makeBinPath runtimeDeps}"}
 
     cat > $out/bin/bowerbird-lock <<EOF
 #!/usr/bin/env sh

@@ -9,6 +9,36 @@ let
   inherit (pkgs.stdenv.hostPlatform) system;
   cfg = config.programs.bowerbird;
   jsonFormat = pkgs.formats.json { };
+
+  effectivePackage = cfg.package.override {
+    enableHeadset = cfg.features.headset.enable;
+    enableBrightness = cfg.features.brightness.enable;
+    enableClipboard = cfg.features.clipboard.enable;
+  };
+
+  featureSettings = {
+    bar = {
+      showNetwork = cfg.features.network.enable;
+    };
+    stats = {
+      showHeadsetBattery = cfg.features.headset.enable;
+    };
+    modules = {
+      clipboard = cfg.features.clipboard.enable;
+      timers = cfg.features.timers.enable;
+      emoji = cfg.features.emoji.enable;
+    };
+  };
+
+  mergedSettings = lib.recursiveUpdate featureSettings cfg.settings;
+
+  clipboardStoreScript = pkgs.writeShellScript "bowerbird-clipboard-store" ''
+    pause_file="''${XDG_RUNTIME_DIR:-/tmp}/bowerbird-clipboard-paused"
+    if [ -f "$pause_file" ]; then
+      exit 0
+    fi
+    exec ${pkgs.cliphist}/bin/cliphist store
+  '';
 in
 {
   options.programs.bowerbird = {
@@ -22,6 +52,44 @@ in
 
     systemd.enable = lib.mkEnableOption "Bowerbird systemd user service";
 
+    features = {
+      headset.enable = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Wrap headsetcontrol and enable headset battery polling/display.";
+      };
+
+      brightness.enable = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Wrap brightnessctl for laptop backlight OSD and PowerPopup slider.";
+      };
+
+      clipboard.enable = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Install cliphist + wl-clipboard, run clipboard watcher service, and enable launcher clipboard history (c / clip).";
+      };
+
+      network.enable = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Show the Wi-Fi / Ethernet / Bluetooth / VPN bar pill.";
+      };
+
+      timers.enable = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Enable launcher timers (t / timer) and bar countdown pill.";
+      };
+
+      emoji.enable = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Enable launcher Emoji & Nerd Font picker (e / em).";
+      };
+    };
+
     settings = lib.mkOption {
       type = jsonFormat.type;
       default = { };
@@ -32,7 +100,7 @@ in
           stats.showMouseBattery = true;
         }
       '';
-      description = "Configuration written to ~/.config/bowerbird/config.json.";
+      description = "Configuration written to ~/.config/bowerbird/config.json (overrides feature defaults).";
     };
 
     kiwi = {
@@ -83,11 +151,15 @@ in
 
   config = lib.mkMerge [
     (lib.mkIf cfg.enable {
-      home.packages = [ cfg.package ];
+      home.packages =
+        [ effectivePackage ]
+        ++ lib.optionals cfg.features.clipboard.enable [
+          pkgs.cliphist
+          pkgs.wl-clipboard
+        ];
 
-      xdg.configFile."bowerbird/config.json" = lib.mkIf (cfg.settings != { }) {
-        source = jsonFormat.generate "bowerbird-config.json" cfg.settings;
-      };
+      xdg.configFile."bowerbird/config.json".source =
+        jsonFormat.generate "bowerbird-config.json" mergedSettings;
 
       systemd.user.services.bowerbird = lib.mkIf cfg.systemd.enable {
         Unit = {
@@ -96,10 +168,42 @@ in
           After = [ "graphical-session.target" ];
         };
         Service = {
-          ExecStart = lib.getExe cfg.package;
+          ExecStart = lib.getExe effectivePackage;
           # Only stop bowerbird itself on stop/restart so apps or hyprshutdown
           # spawned from the launcher are never killed by cgroup teardown.
           KillMode = "process";
+          Restart = "on-failure";
+          RestartSec = 2;
+        };
+        Install = {
+          WantedBy = [ "graphical-session.target" ];
+        };
+      };
+
+      systemd.user.services.bowerbird-clipboard-text = lib.mkIf cfg.features.clipboard.enable {
+        Unit = {
+          Description = "Bowerbird clipboard history watcher (text)";
+          PartOf = [ "graphical-session.target" ];
+          After = [ "graphical-session.target" ];
+        };
+        Service = {
+          ExecStart = "${pkgs.wl-clipboard}/bin/wl-paste --type text --watch ${clipboardStoreScript}";
+          Restart = "on-failure";
+          RestartSec = 2;
+        };
+        Install = {
+          WantedBy = [ "graphical-session.target" ];
+        };
+      };
+
+      systemd.user.services.bowerbird-clipboard-image = lib.mkIf cfg.features.clipboard.enable {
+        Unit = {
+          Description = "Bowerbird clipboard history watcher (images)";
+          PartOf = [ "graphical-session.target" ];
+          After = [ "graphical-session.target" ];
+        };
+        Service = {
+          ExecStart = "${pkgs.wl-clipboard}/bin/wl-paste --type image --watch ${clipboardStoreScript}";
           Restart = "on-failure";
           RestartSec = 2;
         };
