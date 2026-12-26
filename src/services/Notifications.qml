@@ -279,7 +279,7 @@ Singleton {
             return img;
         if (img.startsWith("/"))
             return "file://" + img;
-        return img;
+        return "";
     }
 
     function _computeTimeoutMs(urgency, expireTimeoutSec) {
@@ -398,6 +398,7 @@ Singleton {
         const timeoutMs = _computeTimeoutMs(urgency, n.expireTimeout);
         const isReloaded = !!n.lastGeneration;
         const allowPopup = !isReloaded
+            && !ShellState.locked
             && !ShellState.notificationsOpen
             && (!dnd || (urgency === "critical" && Config.notifications.dndAllowCritical));
 
@@ -411,22 +412,31 @@ Singleton {
         }
 
         let entry;
+        let needConnect = false;
         if (existingIdx >= 0) {
             entry = entries[existingIdx];
+            if (entry.notification && entry.notification !== n) {
+                try { entry.notification.tracked = false; } catch (e) {}
+                needConnect = true;
+            }
         } else {
             entry = entryComponent.createObject(root, {
                 key: "n-" + n.id + "-" + Date.now(),
                 notifId: n.id,
                 notification: n
             });
-            // Remove automatically if the remote app explicitly closes it
-            const boundKey = entry.key;
-            n.closed.connect(reason => {
-                root._onNotificationClosed(boundKey, reason);
-            });
+            needConnect = true;
         }
 
         entry.notification = n;
+        if (needConnect) {
+            // Remove automatically if the remote app explicitly closes this specific notification instance
+            const boundKey = entry.key;
+            const boundNotif = n;
+            n.closed.connect(reason => {
+                root._onNotificationClosed(boundKey, boundNotif, reason);
+            });
+        }
         entry.appName = appName;
         entry.desktopEntry = de;
         entry.appIcon = appIcon;
@@ -472,7 +482,7 @@ Singleton {
         _countsRev++;
     }
 
-    function _onNotificationClosed(entryKey, reason) {
+    function _onNotificationClosed(entryKey, closedNotif, reason) {
         if (!entryKey)
             return;
         let idx = -1;
@@ -485,6 +495,8 @@ Singleton {
         if (idx < 0)
             return;
         const entry = entries[idx];
+        if (closedNotif && entry.notification !== closedNotif)
+            return;
         const next = entries.slice(0, idx).concat(entries.slice(idx + 1));
         entries = next;
         entry.notification = null;
@@ -708,8 +720,12 @@ Singleton {
         const cap = Math.max(5, Config.notifications.maxHistory);
         while (next.length > cap) {
             const removed = next.pop();
-            if (removed)
+            if (removed) {
+                if (removed.notification) {
+                    try { removed.notification.tracked = false; } catch (e) {}
+                }
                 removed.destroy();
+            }
         }
         entries = next;
         _popupRev++;

@@ -136,6 +136,7 @@ Rectangle {
                         Text {
                             Layout.fillWidth: true
                             text: capRow.modelData.apps
+                            textFormat: Text.PlainText
                             color: Theme.fg
                             elide: Text.ElideRight
                             font {
@@ -343,6 +344,7 @@ Rectangle {
                 Text {
                     Layout.fillWidth: true
                     text: modelData.ruleName + " (" + modelData.monitorName + ")"
+                    textFormat: Text.PlainText
                     color: Theme.fg
                     elide: Text.ElideRight
                     font {

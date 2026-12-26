@@ -9,6 +9,8 @@ Rectangle {
     property real uiScale: 1.0
     property color cardColor: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.65)
     property color cardBorderColor: Qt.rgba(Theme.muted.r, Theme.muted.g, Theme.muted.b, 0.45)
+    property bool allowRemoteArt: true
+    property bool timerActive: true
 
     readonly property var activePlayer: {
         const list = Mpris.players ? Mpris.players.values : [];
@@ -41,9 +43,16 @@ Rectangle {
     border.width: 1
     border.color: cardBorderColor
 
+    // Absorb clicks on the card so lockscreen clicks never fall through to background grace unlock
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        onPressed: mouse => { mouse.accepted = true; }
+    }
+
     Timer {
         interval: 1000
-        running: root.visible && root.activePlayer !== null && root.activePlayer.isPlaying
+        running: root.visible && root.timerActive && root.activePlayer !== null && root.activePlayer.isPlaying
         repeat: true
         onTriggered: {
             if (root.activePlayer)
@@ -76,7 +85,18 @@ Rectangle {
                     id: artImg
                     anchors.fill: parent
                     visible: status === Image.Ready
-                    source: root.activePlayer ? (root.activePlayer.trackArtUrl || "") : ""
+                    source: {
+                        const raw = root.activePlayer ? String(root.activePlayer.trackArtUrl || "").trim() : "";
+                        if (!raw)
+                            return "";
+                        if (raw.startsWith("file://") || raw.startsWith("image://") || raw.startsWith("qrc://"))
+                            return raw;
+                        if (raw.startsWith("/"))
+                            return "file://" + raw;
+                        if (root.allowRemoteArt && (raw.startsWith("https://") || raw.startsWith("http://")))
+                            return raw;
+                        return "";
+                    }
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
                 }
@@ -100,6 +120,7 @@ Rectangle {
                 Text {
                     Layout.fillWidth: true
                     text: (root.activePlayer && root.activePlayer.trackTitle) || "Playing"
+                    textFormat: Text.PlainText
                     color: Theme.fg
                     elide: Text.ElideRight
                     font {
@@ -118,6 +139,7 @@ Rectangle {
                             return root.activePlayer.trackArtist;
                         return root.activePlayer.identity || "";
                     }
+                    textFormat: Text.PlainText
                     color: Theme.muted
                     elide: Text.ElideRight
                     font {
@@ -147,6 +169,7 @@ Rectangle {
                     HoverHandler { id: prevHover; cursorShape: Qt.PointingHandCursor }
                     TapHandler {
                         acceptedButtons: Qt.LeftButton
+                        gesturePolicy: TapHandler.ReleaseWithinBounds
                         onTapped: if (root.activePlayer) root.activePlayer.previous()
                     }
                 }
@@ -170,6 +193,7 @@ Rectangle {
                     HoverHandler { id: playHover; cursorShape: Qt.PointingHandCursor }
                     TapHandler {
                         acceptedButtons: Qt.LeftButton
+                        gesturePolicy: TapHandler.ReleaseWithinBounds
                         onTapped: if (root.activePlayer) root.activePlayer.togglePlaying()
                     }
                 }
@@ -191,6 +215,7 @@ Rectangle {
                     HoverHandler { id: nextHover; cursorShape: Qt.PointingHandCursor }
                     TapHandler {
                         acceptedButtons: Qt.LeftButton
+                        gesturePolicy: TapHandler.ReleaseWithinBounds
                         onTapped: if (root.activePlayer) root.activePlayer.next()
                     }
                 }

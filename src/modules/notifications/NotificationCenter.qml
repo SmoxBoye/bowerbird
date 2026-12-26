@@ -107,8 +107,10 @@ PanelWindow {
         interval: 16
         repeat: false
         onTriggered: {
-            if (ShellState.notificationsOpen)
+            if (ShellState.notificationsOpen) {
                 root.slideOpen = true;
+                keyTarget.forceActiveFocus();
+            }
         }
     }
 
@@ -212,31 +214,31 @@ PanelWindow {
                 event.accepted = true;
                 return;
             }
-            if (key === Qt.Key_J || key === Qt.Key_Down) {
+            if (root.showNotificationsPane && (key === Qt.Key_J || key === Qt.Key_Down)) {
                 root.moveSelection(1);
                 event.accepted = true;
                 return;
             }
-            if (key === Qt.Key_K || key === Qt.Key_Up) {
+            if (root.showNotificationsPane && (key === Qt.Key_K || key === Qt.Key_Up)) {
                 root.moveSelection(-1);
                 event.accepted = true;
                 return;
             }
-            if (key === Qt.Key_D || key === Qt.Key_X || key === Qt.Key_Delete) {
+            if (root.showNotificationsPane && (key === Qt.Key_D || key === Qt.Key_X || key === Qt.Key_Delete)) {
                 const e = root.selectedEntry();
                 if (e)
                     Notifications.dismissEntry(e);
                 event.accepted = true;
                 return;
             }
-            if (key === Qt.Key_R) {
+            if (root.showNotificationsPane && key === Qt.Key_R) {
                 const e = root.selectedEntry();
                 if (e && Notifications.canRevealEntry(e, true))
                     Notifications.toggleReveal(e);
                 event.accepted = true;
                 return;
             }
-            if (key === Qt.Key_Return || key === Qt.Key_Enter || key === Qt.Key_Space) {
+            if (root.showNotificationsPane && (key === Qt.Key_Return || key === Qt.Key_Enter || key === Qt.Key_Space)) {
                 const e = root.selectedEntry();
                 if (e) {
                     if (Notifications.shouldBlurEntry(e, true))

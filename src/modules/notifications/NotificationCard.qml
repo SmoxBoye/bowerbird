@@ -256,6 +256,7 @@ Rectangle {
 
                 TapHandler {
                     acceptedButtons: Qt.LeftButton
+                    gesturePolicy: TapHandler.ReleaseWithinBounds
                     onTapped: Notifications.toggleReveal(card.entry)
                 }
             }
@@ -284,6 +285,7 @@ Rectangle {
 
                 TapHandler {
                     acceptedButtons: Qt.LeftButton
+                    gesturePolicy: TapHandler.ReleaseWithinBounds
                     onTapped: {
                         card.cardDismissed();
                         Notifications.dismissEntry(card.entry);
@@ -343,7 +345,7 @@ Rectangle {
                         Image {
                             id: thumbImg
                             anchors.fill: parent
-                            source: card.entry ? card.entry.image : ""
+                            source: (card.entry && !card.isBlurred) ? card.entry.image : ""
                             sourceSize.width: thumbFrame.thumbPx * 2
                             sourceSize.height: thumbFrame.thumbPx * 2
                             fillMode: Image.PreserveAspectCrop
@@ -435,6 +437,7 @@ Rectangle {
 
                             TapHandler {
                                 acceptedButtons: Qt.LeftButton
+                                gesturePolicy: TapHandler.ReleaseWithinBounds
                                 onTapped: Notifications.invokeAction(card.entry, actionBtn.modelData.action)
                             }
                         }
@@ -471,6 +474,7 @@ Rectangle {
 
                         TapHandler {
                             acceptedButtons: Qt.LeftButton
+                            gesturePolicy: TapHandler.ReleaseWithinBounds
                             onTapped: {
                                 card.replyOpen = !card.replyOpen;
                                 if (card.replyOpen)
@@ -518,12 +522,21 @@ Rectangle {
                                 event.accepted = true;
                             }
 
-                            Keys.onReturnPressed: event => {
+                            function _submitReply() {
                                 if (Notifications.sendReply(card.entry, replyInput.text)) {
                                     replyInput.text = "";
                                     card.replyOpen = false;
                                     ShellState.notificationReplyFocused = false;
                                 }
+                            }
+
+                            Keys.onReturnPressed: event => {
+                                _submitReply();
+                                event.accepted = true;
+                            }
+
+                            Keys.onEnterPressed: event => {
+                                _submitReply();
                                 event.accepted = true;
                             }
 
@@ -531,6 +544,7 @@ Rectangle {
                                 visible: replyInput.text.length === 0
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: card.entry ? card.entry.inlineReplyPlaceholder : "Reply..."
+                                textFormat: Text.PlainText
                                 color: Theme.muted
                                 font: replyInput.font
                             }
@@ -559,13 +573,8 @@ Rectangle {
 
                             TapHandler {
                                 acceptedButtons: Qt.LeftButton
-                                onTapped: {
-                                    if (Notifications.sendReply(card.entry, replyInput.text)) {
-                                        replyInput.text = "";
-                                        card.replyOpen = false;
-                                        ShellState.notificationReplyFocused = false;
-                                    }
-                                }
+                                gesturePolicy: TapHandler.ReleaseWithinBounds
+                                onTapped: replyInput._submitReply()
                             }
                         }
                     }

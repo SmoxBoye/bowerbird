@@ -221,6 +221,7 @@ ColumnLayout {
                             text: !Network.wifiEnabled
                                 ? "Wi-Fi Off"
                                 : (Network.wifiConnected ? Network.activeWifiSsid : "Wi-Fi")
+                            textFormat: Text.PlainText
                             color: Network.wifiConnected ? Theme.blue : Theme.fg
                             elide: Text.ElideRight
                             font {
@@ -333,6 +334,7 @@ ColumnLayout {
                         Text {
                             Layout.fillWidth: true
                             text: Network.bluetoothShortStatus
+                            textFormat: Text.PlainText
                             color: Network.bluetoothConnectedCount > 0 ? Theme.accent : Theme.fg
                             elide: Text.ElideRight
                             font {
@@ -431,6 +433,7 @@ ColumnLayout {
                     text: Network.vpnActive
                         ? (Network.activeVpn.isWifiman ? "Teleport" : Network.activeVpn.name)
                         : "VPN"
+                    textFormat: Text.PlainText
                     color: Network.vpnActive ? Theme.green : Theme.fg
                     elide: Text.ElideRight
                     font {
