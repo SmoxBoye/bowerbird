@@ -10,11 +10,15 @@ let
   cfg = config.programs.bowerbird;
   jsonFormat = pkgs.formats.json { };
 
-  effectivePackage = cfg.package.override {
-    enableHeadset = cfg.features.headset.enable;
-    enableBrightness = cfg.features.brightness.enable;
-    enableClipboard = cfg.features.clipboard.enable;
-  };
+  effectivePackage =
+    if cfg.package ? override then
+      cfg.package.override {
+        enableHeadset = cfg.features.headset.enable;
+        enableBrightness = cfg.features.brightness.enable;
+        enableClipboard = cfg.features.clipboard.enable;
+      }
+    else
+      cfg.package;
 
   featureSettings = {
     bar = {
@@ -33,8 +37,12 @@ let
   mergedSettings = lib.recursiveUpdate featureSettings cfg.settings;
 
   clipboardStoreScript = pkgs.writeShellScript "bowerbird-clipboard-store" ''
-    pause_file="''${XDG_RUNTIME_DIR:-/tmp}/bowerbird-clipboard-paused"
-    if [ -f "$pause_file" ]; then
+    if [ -n "''${XDG_RUNTIME_DIR:-}" ] && [ -f "$XDG_RUNTIME_DIR/bowerbird-clipboard-paused" ]; then
+      exit 0
+    fi
+    # Skip password manager secrets (KeePassXC, Bitwarden, 1Password, etc.) — fail closed if listing fails
+    mime_types="$(${pkgs.wl-clipboard}/bin/wl-paste --list-types 2>/dev/null)" || exit 0
+    if printf '%s\n' "$mime_types" | ${pkgs.gnugrep}/bin/grep -qiE 'x-kde-passwordManagerHint|password|secret|sensitive'; then
       exit 0
     fi
     exec ${pkgs.cliphist}/bin/cliphist store
@@ -188,6 +196,7 @@ in
         };
         Service = {
           ExecStart = "${pkgs.wl-clipboard}/bin/wl-paste --type text --watch ${clipboardStoreScript}";
+          UMask = "0077";
           Restart = "on-failure";
           RestartSec = 2;
         };
@@ -204,6 +213,7 @@ in
         };
         Service = {
           ExecStart = "${pkgs.wl-clipboard}/bin/wl-paste --type image --watch ${clipboardStoreScript}";
+          UMask = "0077";
           Restart = "on-failure";
           RestartSec = 2;
         };

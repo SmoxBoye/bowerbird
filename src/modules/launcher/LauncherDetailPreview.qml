@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import qs.config
+import qs.services
 
 Rectangle {
     id: root
@@ -8,9 +9,28 @@ Rectangle {
     property var selectedItem: null
     property real uiScale: 1.0
 
+    readonly property bool isClipPreview: !!(selectedItem && selectedItem.kind === "clipboard" && selectedItem.preview)
+    readonly property bool isLiveClipMatch: isClipPreview
+        && selectedItem.clipEntry
+        && !selectedItem.preview.isPrivate
+        && Clipboard.previewId === selectedItem.clipEntry.id
     readonly property var preview: (selectedItem && selectedItem.preview)
         ? selectedItem.preview
         : null
+    readonly property string resolvedBody: {
+        if (!preview)
+            return "";
+        if (isLiveClipMatch && !selectedItem.clipEntry.isImage && Clipboard.previewText.length > 0)
+            return Clipboard.previewText;
+        return preview.body || "";
+    }
+    readonly property string resolvedImageSource: {
+        if (!preview)
+            return "";
+        if (isLiveClipMatch && selectedItem.clipEntry.isImage)
+            return Clipboard.previewImageSource;
+        return preview.imageSource || "";
+    }
     readonly property color accentColor: selectedItem && selectedItem.accentColor
         ? selectedItem.accentColor
         : Theme.accent
@@ -44,6 +64,7 @@ Rectangle {
                 Text {
                     Layout.fillWidth: true
                     text: root.preview ? root.preview.title : ""
+                    textFormat: Text.PlainText
                     color: Qt.lighter(Theme.fg, 1.15)
                     elide: Text.ElideRight
                     font {
@@ -57,6 +78,7 @@ Rectangle {
                     visible: !!root.preview && root.preview.subtitle !== ""
                     Layout.fillWidth: true
                     text: root.preview ? root.preview.subtitle : ""
+                    textFormat: Text.PlainText
                     color: Theme.muted
                     elide: Text.ElideRight
                     font {
@@ -79,6 +101,7 @@ Rectangle {
                     id: prevBadgeTxt
                     anchors.centerIn: parent
                     text: root.preview ? root.preview.badge : ""
+                    textFormat: Text.PlainText
                     color: root.accentColor
                     font {
                         family: Theme.fontFamily
@@ -112,6 +135,7 @@ Rectangle {
                         id: tagLbl
                         anchors.centerIn: parent
                         text: tagChip.modelData
+                        textFormat: Text.PlainText
                         color: Theme.blue
                         font {
                             family: Theme.fontFamily
@@ -125,7 +149,7 @@ Rectangle {
 
         // Optional image thumbnail preview (e.g. clipboard image history)
         Rectangle {
-            visible: !!root.preview && root.preview.imageSource && root.preview.imageSource.length > 0
+            visible: root.resolvedImageSource.length > 0
             Layout.fillWidth: true
             implicitHeight: Math.round(140 * root.uiScale)
             radius: Math.round(Theme.radius * root.uiScale)
@@ -135,7 +159,7 @@ Rectangle {
             Image {
                 anchors.fill: parent
                 anchors.margins: Math.round(6 * root.uiScale)
-                source: (root.preview && root.preview.imageSource) ? root.preview.imageSource : ""
+                source: root.resolvedImageSource
                 fillMode: Image.PreserveAspectFit
                 asynchronous: true
             }
@@ -143,9 +167,10 @@ Rectangle {
 
         // Detail body text
         Text {
-            visible: !!root.preview && root.preview.body !== ""
+            visible: root.resolvedBody.length > 0
             Layout.fillWidth: true
-            text: root.preview ? root.preview.body : ""
+            text: root.resolvedBody
+            textFormat: Text.PlainText
             color: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.92)
             wrapMode: Text.Wrap
             maximumLineCount: 10

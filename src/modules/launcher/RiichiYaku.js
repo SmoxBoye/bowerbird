@@ -875,7 +875,7 @@ function evaluateScoreQuery(rawQuery, explicitMode) {
         fu = parseInt(mFull[2], 10);
     } else if (explicitMode) {
         // 2. Shorthand inside `mj ` mode: "3 40" or "4/30"
-        var mShort = q.match(/^(\d{1,2})\s+[,/]?\s*(\d{2,3})$/);
+        var mShort = q.match(/^(\d{1,2})(?:\s*[,/]\s*|\s+)(\d{2,3})$/);
         if (mShort) {
             han = parseInt(mShort[1], 10);
             fu = parseInt(mShort[2], 10);

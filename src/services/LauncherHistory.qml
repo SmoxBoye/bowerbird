@@ -20,10 +20,10 @@ Singleton {
         if (xdg && xdg.length > 0)
             return xdg + "/bowerbird";
         const home = Quickshell.env("HOME");
-        return (home && home.length > 0 ? home : "/tmp") + "/.local/state/bowerbird";
+        return (home && home.length > 0) ? (home + "/.local/state/bowerbird") : "";
     }
 
-    readonly property string historyPath: stateDir + "/launcher-history.json"
+    readonly property string historyPath: stateDir ? (stateDir + "/launcher-history.json") : ""
 
     // Incremented whenever history loads or updates so QML bindings recompute.
     property int revision: 0
@@ -156,6 +156,8 @@ Singleton {
     }
 
     function _save() {
+        if (!stateDir || !historyPath)
+            return;
         if (!_dirReady) {
             _pendingSave = true;
             if (!dirMaker.running)
@@ -168,7 +170,7 @@ Singleton {
 
     Process {
         id: dirMaker
-        command: ["mkdir", "-p", root.stateDir]
+        command: ["mkdir", "-p", "-m", "700", root.stateDir]
         running: false
         onExited: exitCode => {
             if (exitCode === 0) {

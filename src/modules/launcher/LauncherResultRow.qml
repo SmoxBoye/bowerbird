@@ -64,6 +64,7 @@ Rectangle {
             Text {
                 Layout.fillWidth: true
                 text: root.item.title
+                textFormat: Text.PlainText
                 color: root.item.kind === "calc"
                     ? Theme.green
                     : (root.item.destructive ? root.item.accentColor : Theme.fg)
@@ -79,6 +80,7 @@ Rectangle {
                 visible: root.item.subtitle !== ""
                 Layout.fillWidth: true
                 text: root.item.subtitle
+                textFormat: Text.PlainText
                 color: Theme.muted
                 elide: Text.ElideRight
                 font {
@@ -102,6 +104,7 @@ Rectangle {
                 id: rowBadge
                 anchors.centerIn: parent
                 text: root.item.badge || ""
+                textFormat: Text.PlainText
                 color: root.item.accentColor
                 font {
                     family: Theme.fontFamily

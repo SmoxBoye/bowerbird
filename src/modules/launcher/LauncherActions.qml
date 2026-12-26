@@ -7,7 +7,7 @@ import qs.services
 Scope {
     id: root
 
-    readonly property var items: [
+    readonly property var _rawItems: [
         {
             kind: "action",
             id: "action-audio",
@@ -334,6 +334,27 @@ Scope {
         }
     ]
 
+    readonly property var items: {
+        const out = [];
+        for (let i = 0; i < _rawItems.length; i++) {
+            const it = _rawItems[i];
+            if (it.id === "action-clipboard" && !Config.modules.clipboard)
+                continue;
+            if (it.id === "action-timers" && !Config.modules.timers)
+                continue;
+            if (it.id === "action-emoji" && !Config.modules.emoji)
+                continue;
+            if ((it.id === "action-power-saver" || it.id === "action-power-normal") && !Power.powerProfilesAvailable)
+                continue;
+            if (it.id === "action-power-performance" && (!Power.powerProfilesAvailable || !Power.hasPerformanceProfile))
+                continue;
+            if (it.id === "action-bluetooth" && !Network.hasBluetooth)
+                continue;
+            out.push(it);
+        }
+        return out;
+    }
+
     function toCmd(list) {
         const out = [];
         for (let i = 0; i < list.length; i++)
@@ -368,7 +389,7 @@ Scope {
                     "exec systemd-run --user --scope --slice=app.slice --unit=\"$unit\" --quiet -- \"$@\"; " +
                 "fi; " +
             "else " +
-                "if [ -n \"$wd\" ] && [ -d \"$wd\" ]; then cd \"$wd\"; fi; " +
+                "if [ -n \"$wd\" ] && [ -d \"$wd\" ]; then cd -- \"$wd\"; fi; " +
                 "exec \"$@\"; " +
             "fi";
         Quickshell.execDetached(["sh", "-c", script, "bowerbird-launch", unit, wd].concat(cmd));
@@ -395,7 +416,7 @@ Scope {
             return;
         }
         const argv = (workingDir && workingDir.length > 0)
-            ? ["sh", "-c", "cd \"$1\" && shift && exec \"$@\"", "bowerbird-exec", workingDir].concat(cmd)
+            ? ["sh", "-c", "cd -- \"$1\" && shift && exec \"$@\"", "bowerbird-exec", workingDir].concat(cmd)
             : cmd;
         const p = refreshExecComponent.createObject(root, {
             command: argv,
@@ -407,7 +428,7 @@ Scope {
             doneFn();
     }
 
-    function _runBuiltInAction(actionId, closeFn) {
+    function _runBuiltInAction(actionId, closeFn, setQueryFn) {
         switch (actionId) {
         case "action-audio":
             closeFn();
@@ -593,7 +614,7 @@ Scope {
 
         if (item.kind === "action") {
             LauncherHistory.recordUse(item.id);
-            const alreadyClosed = _runBuiltInAction(item.id, closeFn);
+            const alreadyClosed = _runBuiltInAction(item.id, closeFn, setQueryFn);
             if (!alreadyClosed)
                 closeFn();
             return;
@@ -626,8 +647,11 @@ Scope {
             }
 
             if (act.type === "open") {
-                if (act.url)
-                    launchDetached(["xdg-open", act.url], item.providerId || "open", "");
+                const targetUrl = String(act.url || "").trim();
+                if (/^(https?:\/\/|mailto:)/i.test(targetUrl))
+                    launchDetached(["xdg-open", targetUrl], item.providerId || "open", "");
+                else if (targetUrl.length > 0)
+                    console.warn("[LauncherActions] Blocked unsupported URL scheme for xdg-open:", targetUrl);
                 if (!item.keepOpen)
                     closeFn();
                 if (item.refreshAfter && refreshProviderFn)
@@ -636,7 +660,7 @@ Scope {
             }
 
             if (act.type === "action") {
-                const alreadyClosed = _runBuiltInAction(act.actionId, closeFn);
+                const alreadyClosed = _runBuiltInAction(act.actionId, closeFn, setQueryFn);
                 if (!alreadyClosed && !item.keepOpen)
                     closeFn();
                 if (item.refreshAfter && refreshProviderFn)

@@ -60,6 +60,14 @@ Scope {
         return "static";
     }
 
+    function _isShellArgv(argv) {
+        if (!argv || argv.length < 2)
+            return false;
+        const bin = String(argv[0] || "").split("/").pop();
+        return (bin === "sh" || bin === "bash" || bin === "zsh" || bin === "dash" || bin === "fish")
+            && String(argv[1] || "") === "-c";
+    }
+
     function _normalizeCommandSpec(cmd) {
         if (Array.isArray(cmd)) {
             const out = [];
@@ -206,24 +214,27 @@ Scope {
                 Process {
                     id: fetchProc
                     property int seq: 0
+                    property bool exited: false
+                    property int exitCode: 0
+                    property bool outDone: false
+                    property bool errDone: false
+                    property bool finalized: false
 
-                    stdout: StdioCollector {
-                        id: outCollector
-                        waitForEnd: true
-                    }
-
-                    stderr: StdioCollector {
-                        id: errCollector
-                        waitForEnd: true
-                    }
-
-                    onExited: exitCode => {
-                        if (runner._activeProc === fetchProc)
-                            runner._activeProc = null;
-                        if (fetchProc.seq !== runner._requestSeq) {
+                    function maybeFinish() {
+                        if (finalized)
+                            return;
+                        if (exited && fetchProc.seq !== runner._requestSeq) {
+                            finalized = true;
+                            if (runner._activeProc === fetchProc)
+                                runner._activeProc = null;
                             fetchProc.destroy();
                             return;
                         }
+                        if (!exited || !outDone || !errDone)
+                            return;
+                        finalized = true;
+                        if (runner._activeProc === fetchProc)
+                            runner._activeProc = null;
                         runner.loading = false;
                         if (exitCode !== 0) {
                             const err = (errCollector.text || "").trim();
@@ -244,6 +255,30 @@ Scope {
                         root.revision++;
                         fetchProc.destroy();
                     }
+
+                    stdout: StdioCollector {
+                        id: outCollector
+                        waitForEnd: true
+                        onStreamFinished: {
+                            fetchProc.outDone = true;
+                            fetchProc.maybeFinish();
+                        }
+                    }
+
+                    stderr: StdioCollector {
+                        id: errCollector
+                        waitForEnd: true
+                        onStreamFinished: {
+                            fetchProc.errDone = true;
+                            fetchProc.maybeFinish();
+                        }
+                    }
+
+                    onExited: code => {
+                        fetchProc.exitCode = code;
+                        fetchProc.exited = true;
+                        fetchProc.maybeFinish();
+                    }
                 }
             }
 
@@ -260,13 +295,17 @@ Scope {
                 const p = providerConfig;
                 if (!p || !p.command || p.command.length === 0)
                     return [];
+                // Never expand {query} directly into `sh -c` strings (shell injection risk);
+                // shell providers should read "$BOWERBIRD_QUERY" from the environment instead.
+                const isShell = root._isShellArgv(p.command);
                 const expanded = [];
                 for (let i = 0; i < p.command.length; i++)
-                    expanded.push(root.expandTemplate(p.command[i], query));
+                    expanded.push(isShell ? p.command[i] : root.expandTemplate(p.command[i], query));
                 return [
                     "env",
                     "BOWERBIRD_QUERY=" + String(query || ""),
-                    "BOWERBIRD_PROVIDER_ID=" + p.id
+                    "BOWERBIRD_PROVIDER_ID=" + p.id,
+                    "--"
                 ].concat(expanded);
             }
 
@@ -487,7 +526,7 @@ Scope {
         return runner ? runner.errorText : "";
     }
 
-    function _normalizeAction(rawItem, query) {
+    function _normalizeAction(rawItem, query, allowTemplateExpand) {
         let act = rawItem.action;
         if (!act || typeof act !== "object") {
             if (rawItem.copyValue !== undefined)
@@ -504,23 +543,24 @@ Scope {
                 return null;
         }
 
+        const expand = str => allowTemplateExpand ? expandTemplate(str, query) : String(str !== undefined && str !== null ? str : "");
         const type = String(act.type || "exec").toLowerCase();
         if (type === "copy") {
             return {
                 type: "copy",
-                text: expandTemplate(act.text !== undefined ? act.text : rawItem.title, query)
+                text: expand(act.text !== undefined ? act.text : rawItem.title)
             };
         }
         if (type === "open") {
             return {
                 type: "open",
-                url: expandTemplate(act.url !== undefined ? act.url : (act.target || ""), query)
+                url: expand(act.url !== undefined ? act.url : (act.target || ""))
             };
         }
         if (type === "query") {
             return {
                 type: "query",
-                text: expandTemplate(act.text !== undefined ? act.text : "", query)
+                text: expand(act.text !== undefined ? act.text : "")
             };
         }
         if (type === "action" || type === "ipc") {
@@ -529,15 +569,16 @@ Scope {
                 actionId: String(act.actionId || act.id || "")
             };
         }
-        // Default: exec
+        // Default: exec (never expand {query} into shell strings or dynamic command-provider output)
         const spec = _normalizeCommandSpec(act.command);
+        const expandArgs = allowTemplateExpand && !_isShellArgv(spec);
         const expanded = [];
         for (let i = 0; i < spec.length; i++)
-            expanded.push(expandTemplate(spec[i], query));
+            expanded.push(expandArgs ? expandTemplate(spec[i], query) : spec[i]);
         return {
             type: "exec",
             command: expanded,
-            workingDir: act.workingDir ? expandTemplate(act.workingDir, query) : ""
+            workingDir: act.workingDir ? expand(act.workingDir) : ""
         };
     }
 
@@ -593,10 +634,11 @@ Scope {
     }
 
     function _buildResultItem(provider, rawItem, index, score, frecency, query, redactActive) {
-        const rawTitle = expandTemplate(rawItem.title || "", query);
-        const rawSubtitle = expandTemplate(rawItem.subtitle || "", query);
+        const allowTemplate = provider.type !== "command";
+        const rawTitle = allowTemplate ? expandTemplate(rawItem.title || "", query) : String(rawItem.title || "");
+        const rawSubtitle = allowTemplate ? expandTemplate(rawItem.subtitle || "", query) : String(rawItem.subtitle || "");
         const rawBadge = rawItem.badge !== undefined && rawItem.badge !== null
-            ? expandTemplate(rawItem.badge, query)
+            ? (allowTemplate ? expandTemplate(rawItem.badge, query) : String(rawItem.badge))
             : "";
         const itemId = String(rawItem.id || (rawTitle + "-" + index));
         const fullId = "provider:" + provider.id + ":" + itemId;
@@ -610,7 +652,7 @@ Scope {
             ? (provider.badge + " · redacted while streaming")
             : rawSubtitle;
         const badge = shouldRedact ? "HIDDEN" : rawBadge;
-        const action = _normalizeAction(rawItem, query);
+        const action = _normalizeAction(rawItem, query, allowTemplate);
         const preview = _normalizePreview(rawItem.preview, rawTitle, rawBadge, shouldRedact);
 
         return {

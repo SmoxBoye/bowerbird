@@ -39,6 +39,16 @@ Scope {
     }
 
     Connections {
+        target: Workspaces
+        function onUseLuaChanged() {
+            if (Workspaces.useLua) {
+                scopeRoot._floatRuleInstalled = false;
+                scopeRoot.ensureFloatingWindowRule();
+            }
+        }
+    }
+
+    Connections {
         target: ShellState
         function onYakuSheetPoppedOutChanged() {
             if (ShellState.yakuSheetPoppedOut)
@@ -85,7 +95,7 @@ Scope {
             onTriggered: overlayWin.grabbingFocus = false
         }
 
-        visible: shown
+        visible: shown && activeScreen !== null
         screen: activeScreen
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: !shown
@@ -100,6 +110,17 @@ Scope {
             bottom: true
             left: true
             right: true
+        }
+
+        Connections {
+            target: Quickshell
+            function onScreensChanged() {
+                if (overlayWin.shown) {
+                    overlayWin.activeScreen = ShellState.pickFocusedScreen();
+                    if (!overlayWin.activeScreen)
+                        overlayWin.close();
+                }
+            }
         }
 
         Connections {

@@ -37,7 +37,6 @@ PanelWindow {
         activeScreen = ShellState.pickFocusedScreen();
         openTimestamp = Date.now();
         const initQ = ShellState.launcherInitialQuery || "";
-        ShellState.launcherInitialQuery = "";
         searchInput.text = initQ;
         queryText = initQ;
         selectedIndex = 0;
@@ -66,7 +65,7 @@ PanelWindow {
         onTriggered: root.grabbingFocus = false
     }
 
-    visible: shown
+    visible: shown && activeScreen !== null
     screen: activeScreen
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: !shown
@@ -74,6 +73,17 @@ PanelWindow {
         : (grabbingFocus ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand)
     WlrLayershell.namespace: "bowerbird-launcher"
     exclusionMode: ExclusionMode.Ignore
+
+    Connections {
+        target: Quickshell
+        function onScreensChanged() {
+            if (root.shown) {
+                root.activeScreen = ShellState.pickFocusedScreen();
+                if (!root.activeScreen)
+                    root.close();
+            }
+        }
+    }
 
     Connections {
         target: ShellState
@@ -84,6 +94,8 @@ PanelWindow {
                 releaseFocusGrabTimer.stop();
                 root.grabbingFocus = false;
                 root.cancelConfirm();
+                Clipboard.clearPreview(true);
+                ShellState.launcherInitialQuery = "";
                 root.shown = false;
             }
         }
@@ -145,7 +157,7 @@ PanelWindow {
     }
 
     onSelectedResultChanged: {
-        if (shown && activeMode === "clipboard" && selectedResult && selectedResult.kind === "clipboard" && selectedResult.clipEntry)
+        if (shown && activeMode === "clipboard" && !streamPrivacyActive && selectedResult && selectedResult.kind === "clipboard" && selectedResult.clipEntry)
             Clipboard.requestPreview(selectedResult.clipEntry);
     }
 
@@ -232,9 +244,6 @@ PanelWindow {
         const _historyRev = LauncherHistory.revision;
         const _provRev = launcherProviders.revision;
         const _clipRev = Clipboard.revision;
-        const _clipPrevId = Clipboard.previewId;
-        const _clipPrevTxt = Clipboard.previewText;
-        const _clipPrevImg = Clipboard.previewImageSource;
         const _timerRev = Timers.revision;
         const now = openTimestamp > 0 ? openTimestamp : Date.now();
         const mode = activeMode;
@@ -362,9 +371,9 @@ PanelWindow {
                 if (q.length > 0 && !e.text.toLowerCase().includes(lowQ))
                     continue;
                 const hidden = streamPrivacyActive;
-                const isSelectedPreview = (_clipPrevId === e.id);
                 const previewObj = hidden
                     ? {
+                        isPrivate: true,
                         title: e.isImage ? "Image (Hidden)" : "Clipboard Entry (Hidden)",
                         subtitle: "Preview hidden while streaming privacy is active",
                         badge: "PRIVATE",
@@ -373,12 +382,13 @@ PanelWindow {
                         imageSource: ""
                     }
                     : {
+                        isPrivate: false,
                         title: e.isImage ? "Clipboard Image" : "Clipboard Text",
                         subtitle: e.isImage ? e.imageMeta : ("Entry #" + e.id + " · Enter to copy · Ctrl+D to delete"),
                         badge: e.isImage ? e.imageFormat.toUpperCase() : "TEXT",
                         tags: Clipboard.privacyPaused ? ["Recording Paused"] : [],
-                        body: e.isImage ? "" : (isSelectedPreview ? (_clipPrevTxt || e.text) : e.text),
-                        imageSource: (e.isImage && isSelectedPreview) ? _clipPrevImg : ""
+                        body: e.isImage ? "" : e.text,
+                        imageSource: ""
                     };
                 list.push({
                     kind: "clipboard",
@@ -647,6 +657,7 @@ PanelWindow {
 
     function close() {
         cancelConfirm();
+        Clipboard.clearPreview();
         ShellState.launcherOpen = false;
     }
 
@@ -763,10 +774,13 @@ PanelWindow {
         radius: Math.round((Theme.radius + 4) * root.uiScale)
         border.width: 1
         border.color: root.pendingAction ? root.pendingAction.accentColor : Theme.muted
+        clip: true
 
+        readonly property int previewReserve: (yakuPreview.visible ? (yakuPreview.implicitHeight + Math.round(8 * root.uiScale)) : 0)
+            + (detailPreview.visible ? (detailPreview.implicitHeight + Math.round(8 * root.uiScale)) : 0)
         readonly property int maxResultsHeight: Math.max(
-            Math.round(160 * root.uiScale),
-            parent.height - Math.round(250 * root.uiScale)
+            Math.round(130 * root.uiScale),
+            parent.height - Math.round(170 * root.uiScale) - previewReserve
         )
 
         Behavior on border.color {
@@ -886,7 +900,7 @@ PanelWindow {
                                     Clipboard.refresh();
                                     event.accepted = true;
                                 }
-                            } else if (((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_D) || event.key === Qt.Key_Delete) {
+                            } else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_D) {
                                 if (root.activeMode === "clipboard" && root.selectedResult && root.selectedResult.kind === "clipboard") {
                                     Clipboard.deleteEntry(root.selectedResult.clipEntry);
                                     event.accepted = true;
@@ -1085,6 +1099,7 @@ PanelWindow {
 
             // Rich detail + styled mini-tile preview card when a Riichi Mahjong item is selected
             LauncherYakuPreview {
+                id: yakuPreview
                 visible: root.selectedResult !== null
                     && root.selectedResult.kind === "yaku"
                     && root.pendingAction === null
@@ -1094,6 +1109,7 @@ PanelWindow {
 
             // Generic detail preview card for custom providers and clipboard entries
             LauncherDetailPreview {
+                id: detailPreview
                 visible: root.selectedResult !== null
                     && (root.selectedResult.kind === "provider" || root.selectedResult.kind === "clipboard")
                     && !!root.selectedResult.preview

@@ -7,6 +7,8 @@ import Quickshell.Hyprland
 Singleton {
     id: root
 
+    signal overlaysClosed()
+
     property bool doorsHeld: false
     property bool launcherOpen: false
     property string launcherInitialQuery: ""
@@ -19,7 +21,6 @@ Singleton {
     property bool yakuSheetOpen: false
     property bool yakuSheetPoppedOut: false
     property string yakuSheetFilter: "all"
-    property bool menuOpen: false
     property bool powerPopupOpen: false
     property bool caffeineActive: false
     property string compactingMonitor: ""
@@ -37,6 +38,7 @@ Singleton {
     function openLauncherWithPrefix(prefix) {
         const p = String(prefix || "");
         if (launcherOpen && launcherInitialQuery === p) {
+            launcherInitialQuery = "";
             launcherOpen = false;
             return;
         }
@@ -129,12 +131,6 @@ Singleton {
         yakuSheetPoppedOut = false;
     }
 
-    function toggleMenu() {
-        const next = !menuOpen;
-        closeOverlays();
-        menuOpen = next;
-    }
-
     function toggleCaffeine() {
         caffeineActive = !caffeineActive;
     }
@@ -172,13 +168,14 @@ Singleton {
 
     function closeOverlays() {
         launcherOpen = false;
+        launcherInitialQuery = "";
         audioOpen = false;
         kiwiOpen = false;
         networkOpen = false;
         notificationsOpen = false;
         notificationReplyFocused = false;
         yakuSheetOpen = false;
-        menuOpen = false;
         powerPopupOpen = false;
+        overlaysClosed();
     }
 }

@@ -15,7 +15,7 @@ Singleton {
         if (xdg && xdg.length > 0)
             return xdg + "/bowerbird/config.json";
         const home = Quickshell.env("HOME");
-        return (home && home.length > 0 ? home : "/tmp") + "/.config/bowerbird/config.json";
+        return (home && home.length > 0) ? (home + "/.config/bowerbird/config.json") : "";
     }
 
     readonly property alias theme: adapter.theme
