@@ -2,7 +2,6 @@ pragma Singleton
 
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import qs.config
 
 Singleton {
@@ -93,12 +92,12 @@ Singleton {
         }
 
         // 2. Unit tokens at start: "1h 30m 10s label" or "15m pasta" or "90s"
-        const tokenRe = /^((?:\d+(?:\.\d+)?\s*(?:h|hr|hrs|hour|hours|m|min|mins|minute|minutes|s|sec|secs|second|seconds)\s*)+)(.*)$/i;
+        const tokenRe = /^((?:\d+(?:\.\d+)?\s*(?:h|hr|hrs|hour|hours|m|min|mins|minute|minutes|s|sec|secs|second|seconds)(?=\s|\d|$)\s*)+)(.*)$/i;
         const m = str.match(tokenRe);
         if (m) {
             const durPart = m[1];
             const label = (m[2] || "").trim();
-            const pieceRe = /(\d+(?:\.\d+)?)\s*(h|hr|hrs|hour|hours|m|min|mins|minute|minutes|s|sec|secs|second|seconds)/gi;
+            const pieceRe = /(\d+(?:\.\d+)?)\s*(h|hr|hrs|hour|hours|m|min|mins|minute|minutes|s|sec|secs|second|seconds)(?=\s|\d|$)/gi;
             let total = 0;
             let pm;
             while ((pm = pieceRe.exec(durPart)) !== null) {
@@ -131,12 +130,14 @@ Singleton {
     function start(seconds, label) {
         const secs = Math.max(1, Math.round(seconds || 0));
         const id = _nextId++;
+        const now = Date.now();
         const next = timers.slice();
         next.push({
             id: id,
             label: String(label || "").trim(),
             totalSeconds: secs,
             remainingSeconds: secs,
+            endAtMs: now + secs * 1000,
             paused: false,
             finished: false,
             finishedAt: 0
@@ -154,13 +155,25 @@ Singleton {
     }
 
     function togglePause(id) {
+        const now = Date.now();
         const next = [];
         for (let i = 0; i < timers.length; i++) {
             const t = timers[i];
             if (t.id === id) {
                 if (t.finished)
                     continue; // clicking finished timer dismisses it
-                next.push(Object.assign({}, t, { paused: !t.paused }));
+                if (t.paused) {
+                    next.push(Object.assign({}, t, {
+                        paused: false,
+                        endAtMs: now + t.remainingSeconds * 1000
+                    }));
+                } else {
+                    const rem = Math.max(1, Math.ceil((t.endAtMs - now) / 1000));
+                    next.push(Object.assign({}, t, {
+                        paused: true,
+                        remainingSeconds: rem
+                    }));
+                }
             } else {
                 next.push(t);
             }
@@ -221,9 +234,9 @@ Singleton {
                     continue;
                 }
 
-                changed = true;
-                const rem = t.remainingSeconds - 1;
+                const rem = Math.max(0, Math.ceil((t.endAtMs - now) / 1000));
                 if (rem <= 0) {
+                    changed = true;
                     const done = Object.assign({}, t, {
                         remainingSeconds: 0,
                         finished: true,
@@ -232,6 +245,8 @@ Singleton {
                     next.push(done);
                     root._onTimerFinished(done);
                 } else {
+                    if (rem !== t.remainingSeconds)
+                        changed = true;
                     next.push(Object.assign({}, t, { remainingSeconds: rem }));
                 }
             }

@@ -3,8 +3,8 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
-import Quickshell.Widgets
 import qs.config
+import qs.services
 
 PanelWindow {
     id: root
@@ -16,16 +16,16 @@ PanelWindow {
     property real anchorCenterX: 0
     property var trayItem: null
     property bool grabbingFocus: false
-    // Each stack entry: { handle: QsMenuHandle, title: string }
-    property var menuStack: []
+    // Backing handles paired 1:1 with stackModel rows so appending/removing never resets parent QsMenuOpeners
+    property var _stackHandles: []
     // Inline accordion submenu currently expanded on the active page
     property var expandedEntry: null
     // Submenu clicked while awaiting async DBusMenu children population
     property var pendingSubmenu: null
 
     readonly property int accordionMaxItems: 6
-    readonly property bool isSubmenu: menuStack.length > 1
-    readonly property var currentPage: menuStack.length > 0 ? menuStack[menuStack.length - 1] : null
+    readonly property bool isSubmenu: stackModel.count > 1
+    readonly property string currentTitle: stackModel.count > 0 ? stackModel.get(stackModel.count - 1).title : "Menu"
     readonly property var activeOpener: stackOpeners.count > 0 ? stackOpeners.objectAt(stackOpeners.count - 1) : null
     readonly property bool isBottomBar: Config.bar.position === "bottom"
     readonly property int maxListHeight: {
@@ -35,7 +35,7 @@ PanelWindow {
         return Math.max(Math.round(200 * uiScale), Math.round(screenH * 0.65) - Math.round(90 * uiScale));
     }
 
-    visible: currentPage !== null && anchorItem !== null
+    visible: stackModel.count > 0 && anchorItem !== null && !ShellState.locked
     screen: panelWindow ? panelWindow.screen : null
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: !visible
@@ -51,6 +51,25 @@ PanelWindow {
         left: true
         right: true
     }
+
+    onAnchorItemChanged: {
+        if (!anchorItem && stackModel.count > 0)
+            close();
+    }
+
+    Connections {
+        target: ShellState
+        function onLockedChanged() {
+            if (ShellState.locked && root.stackModelCount > 0)
+                root.close();
+        }
+        function onOverlaysClosed() {
+            if (root.stackModelCount > 0)
+                root.close();
+        }
+    }
+
+    readonly property int stackModelCount: stackModel.count
 
     Timer {
         id: releaseFocusGrabTimer
@@ -78,7 +97,9 @@ PanelWindow {
         const mapped = anchor.mapToItem(null, anchor.width / 2, 0);
         anchorCenterX = mapped ? mapped.x : 0;
         grabbingFocus = true;
-        menuStack = [{ handle: item.menu, title: _rootTitle(item) }];
+        stackModel.clear();
+        _stackHandles = [item.menu];
+        stackModel.append({ title: _rootTitle(item) });
         entriesFlick.contentY = 0;
         releaseFocusGrabTimer.restart();
         menuCard.forceActiveFocus();
@@ -124,8 +145,10 @@ PanelWindow {
         // Dynamic A + B:
         // Small flat submenus expand inline (accordion); large or nested submenus drill down in place.
         if (nonSepCount > accordionMaxItems || hasNestedSubmenu) {
-            // Push onto menuStack BEFORE clearing pendingSubmenu so the DBusMenu opener stays refcounted.
-            menuStack = menuStack.concat([{ handle: entry, title: entry.text || "Submenu" }]);
+            // Append to stackModel BEFORE clearing pendingSubmenu so parent QsMenuOpeners stay alive
+            // and the submenu handle stays refcounted across the transition.
+            _stackHandles = _stackHandles.concat([entry]);
+            stackModel.append({ title: entry.text || "Submenu" });
             expandedEntry = null;
             pendingSubmenu = null;
             entriesFlick.contentY = 0;
@@ -139,8 +162,9 @@ PanelWindow {
         pendingEvalTimer.stop();
         expandedEntry = null;
         pendingSubmenu = null;
-        if (menuStack.length > 1) {
-            menuStack = menuStack.slice(0, menuStack.length - 1);
+        if (stackModel.count > 1) {
+            stackModel.remove(stackModel.count - 1);
+            _stackHandles = _stackHandles.slice(0, _stackHandles.length - 1);
             entriesFlick.contentY = 0;
         }
     }
@@ -151,7 +175,8 @@ PanelWindow {
         pendingEvalTimer.stop();
         expandedEntry = null;
         pendingSubmenu = null;
-        menuStack = [];
+        stackModel.clear();
+        _stackHandles = [];
         trayItem = null;
         anchorItem = null;
     }
@@ -180,15 +205,19 @@ PanelWindow {
         onCleared: root.close()
     }
 
-    // Keep one QsMenuOpener alive per level in menuStack so parent DBusMenu nodes
-    // are never torn down when drilling into submenus.
+    // ListModel preserves existing Instantiator delegates on append/remove so parent DBusMenu
+    // QsMenuOpener instances are never torn down when drilling into or popping out of submenus.
+    ListModel {
+        id: stackModel
+    }
+
     Instantiator {
         id: stackOpeners
-        model: root.menuStack.length
+        model: stackModel
 
         delegate: QsMenuOpener {
             required property int index
-            menu: (index >= 0 && index < root.menuStack.length) ? root.menuStack[index].handle : null
+            menu: (index >= 0 && index < root._stackHandles.length) ? root._stackHandles[index] : null
         }
     }
 
@@ -302,7 +331,8 @@ PanelWindow {
 
                     Text {
                         Layout.fillWidth: true
-                        text: root.currentPage ? root.currentPage.title : "Menu"
+                        text: root.currentTitle
+                        textFormat: Text.PlainText
                         color: root.isSubmenu ? Theme.accent : Theme.blue
                         elide: Text.ElideRight
                         font {
@@ -369,119 +399,18 @@ PanelWindow {
                             Layout.fillWidth: true
                             spacing: Math.round(2 * root.uiScale)
 
-                            Item {
-                                id: entryWrapper
-                                Layout.fillWidth: true
-                                implicitHeight: entryGroup.modelData.isSeparator
-                                    ? Math.round(11 * root.uiScale)
-                                    : Math.round(38 * root.uiScale)
-                                implicitWidth: entryGroup.modelData.isSeparator
-                                    ? Math.round(260 * root.uiScale)
-                                    : entryContent.implicitWidth + Math.round(24 * root.uiScale)
-
-                                Rectangle {
-                                    visible: entryGroup.modelData.isSeparator
-                                    anchors {
-                                        left: parent.left
-                                        right: parent.right
-                                        leftMargin: Math.round(8 * root.uiScale)
-                                        rightMargin: Math.round(8 * root.uiScale)
-                                        verticalCenter: parent.verticalCenter
-                                    }
-                                    height: 1
-                                    color: Theme.muted
-                                    opacity: 0.45
-                                }
-
-                                Rectangle {
-                                    visible: !entryGroup.modelData.isSeparator
-                                    anchors.fill: parent
-                                    radius: Math.round(Theme.radius * root.uiScale)
-                                    color: (entryHover.hovered && entryGroup.modelData.enabled) || entryGroup.isAccordionOpen
-                                        ? Theme.surface
-                                        : "transparent"
-                                    opacity: entryGroup.modelData.enabled ? 1.0 : 0.45
-
-                                    Behavior on color {
-                                        ColorAnimation { duration: Theme.animFast }
-                                    }
-
-                                    RowLayout {
-                                        id: entryContent
-                                        anchors {
-                                            fill: parent
-                                            leftMargin: Math.round(12 * root.uiScale)
-                                            rightMargin: Math.round(12 * root.uiScale)
-                                        }
-                                        spacing: Math.round(10 * root.uiScale)
-
-                                        readonly property string resolvedIcon: root.resolveEntryIcon(entryGroup.modelData.icon)
-                                        readonly property bool hasButton: entryGroup.modelData.buttonType !== QsMenuButtonType.None
-
-                                        Text {
-                                            visible: entryContent.hasButton
-                                            text: {
-                                                const checked = entryGroup.modelData.checkState === Qt.Checked;
-                                                if (entryGroup.modelData.buttonType === QsMenuButtonType.RadioButton)
-                                                    return checked ? "󰄴" : "󰄰";
-                                                return checked ? "󰄲" : "󰄱";
-                                            }
-                                            color: entryGroup.modelData.checkState === Qt.Checked ? Theme.accent : Theme.muted
-                                            font {
-                                                family: Theme.fontFamily
-                                                pixelSize: Math.round((Theme.fontSize + 3) * root.uiScale)
-                                            }
-                                        }
-
-                                        IconImage {
-                                            visible: !entryContent.hasButton && entryContent.resolvedIcon !== ""
-                                            source: entryContent.resolvedIcon
-                                            implicitSize: Math.round(18 * root.uiScale)
-                                            asynchronous: true
-                                            mipmap: true
-                                        }
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: entryGroup.modelData.text
-                                            color: entryGroup.isAccordionOpen ? Theme.accent : Theme.fg
-                                            elide: Text.ElideRight
-                                            font {
-                                                family: Theme.fontFamily
-                                                pixelSize: Math.round((Theme.fontSize + 1) * root.uiScale)
-                                                bold: entryGroup.isAccordionOpen
-                                            }
-                                        }
-
-                                        Text {
-                                            visible: entryGroup.modelData.hasChildren
-                                            text: entryGroup.isAccordionOpen ? "󰅀" : "󰅂"
-                                            color: entryGroup.isAccordionOpen ? Theme.accent : Theme.muted
-                                            font {
-                                                family: Theme.fontFamily
-                                                pixelSize: Math.round((Theme.fontSize + 3) * root.uiScale)
-                                            }
-                                        }
-                                    }
-
-                                    HoverHandler {
-                                        id: entryHover
-                                        cursorShape: entryGroup.modelData.enabled
-                                            ? Qt.PointingHandCursor
-                                            : Qt.ArrowCursor
-                                    }
-
-                                    TapHandler {
-                                        enabled: entryGroup.modelData.enabled
-                                        acceptedButtons: Qt.LeftButton
-                                        onTapped: {
-                                            if (entryGroup.modelData.hasChildren) {
-                                                root.onSubmenuClicked(entryGroup.modelData);
-                                            } else {
-                                                entryGroup.modelData.triggered();
-                                                root.close();
-                                            }
-                                        }
+                            TrayMenuEntryRow {
+                                entry: entryGroup.modelData
+                                uiScale: root.uiScale
+                                compact: false
+                                accordionOpen: entryGroup.isAccordionOpen
+                                resolvedIcon: root.resolveEntryIcon(entryGroup.modelData.icon)
+                                onActivated: entry => {
+                                    if (entry.hasChildren) {
+                                        root.onSubmenuClicked(entry);
+                                    } else {
+                                        entry.triggered();
+                                        root.close();
                                     }
                                 }
                             }
@@ -509,103 +438,15 @@ PanelWindow {
                                     Repeater {
                                         model: entryGroup.isAccordionOpen ? subOpener.children : null
 
-                                        Item {
-                                            id: subItemWrapper
+                                        TrayMenuEntryRow {
                                             required property QsMenuEntry modelData
-
-                                            Layout.fillWidth: true
-                                            implicitHeight: modelData.isSeparator
-                                                ? Math.round(9 * root.uiScale)
-                                                : Math.round(34 * root.uiScale)
-                                            implicitWidth: modelData.isSeparator
-                                                ? Math.round(200 * root.uiScale)
-                                                : subItemContent.implicitWidth + Math.round(20 * root.uiScale)
-
-                                            Rectangle {
-                                                visible: subItemWrapper.modelData.isSeparator
-                                                anchors {
-                                                    left: parent.left
-                                                    right: parent.right
-                                                    leftMargin: Math.round(6 * root.uiScale)
-                                                    rightMargin: Math.round(6 * root.uiScale)
-                                                    verticalCenter: parent.verticalCenter
-                                                }
-                                                height: 1
-                                                color: Theme.muted
-                                                opacity: 0.4
-                                            }
-
-                                            Rectangle {
-                                                visible: !subItemWrapper.modelData.isSeparator
-                                                anchors.fill: parent
-                                                radius: Math.round((Theme.radius - 1) * root.uiScale)
-                                                color: subItemHover.hovered && subItemWrapper.modelData.enabled
-                                                    ? Theme.surface
-                                                    : "transparent"
-                                                opacity: subItemWrapper.modelData.enabled ? 1.0 : 0.45
-
-                                                RowLayout {
-                                                    id: subItemContent
-                                                    anchors {
-                                                        fill: parent
-                                                        leftMargin: Math.round(10 * root.uiScale)
-                                                        rightMargin: Math.round(10 * root.uiScale)
-                                                    }
-                                                    spacing: Math.round(8 * root.uiScale)
-
-                                                    readonly property string resolvedIcon: root.resolveEntryIcon(subItemWrapper.modelData.icon)
-                                                    readonly property bool hasButton: subItemWrapper.modelData.buttonType !== QsMenuButtonType.None
-
-                                                    Text {
-                                                        visible: subItemContent.hasButton
-                                                        text: {
-                                                            const checked = subItemWrapper.modelData.checkState === Qt.Checked;
-                                                            if (subItemWrapper.modelData.buttonType === QsMenuButtonType.RadioButton)
-                                                                return checked ? "󰄴" : "󰄰";
-                                                            return checked ? "󰄲" : "󰄱";
-                                                        }
-                                                        color: subItemWrapper.modelData.checkState === Qt.Checked ? Theme.accent : Theme.muted
-                                                        font {
-                                                            family: Theme.fontFamily
-                                                            pixelSize: Math.round((Theme.fontSize + 2) * root.uiScale)
-                                                        }
-                                                    }
-
-                                                    IconImage {
-                                                        visible: !subItemContent.hasButton && subItemContent.resolvedIcon !== ""
-                                                        source: subItemContent.resolvedIcon
-                                                        implicitSize: Math.round(16 * root.uiScale)
-                                                        asynchronous: true
-                                                        mipmap: true
-                                                    }
-
-                                                    Text {
-                                                        Layout.fillWidth: true
-                                                        text: subItemWrapper.modelData.text
-                                                        color: Theme.fg
-                                                        elide: Text.ElideRight
-                                                        font {
-                                                            family: Theme.fontFamily
-                                                            pixelSize: Math.round(Theme.fontSize * root.uiScale)
-                                                        }
-                                                    }
-                                                }
-
-                                                HoverHandler {
-                                                    id: subItemHover
-                                                    cursorShape: subItemWrapper.modelData.enabled
-                                                        ? Qt.PointingHandCursor
-                                                        : Qt.ArrowCursor
-                                                }
-
-                                                TapHandler {
-                                                    enabled: subItemWrapper.modelData.enabled
-                                                    acceptedButtons: Qt.LeftButton
-                                                    onTapped: {
-                                                        subItemWrapper.modelData.triggered();
-                                                        root.close();
-                                                    }
-                                                }
+                                            entry: modelData
+                                            uiScale: root.uiScale
+                                            compact: true
+                                            resolvedIcon: root.resolveEntryIcon(modelData.icon)
+                                            onActivated: entry => {
+                                                entry.triggered();
+                                                root.close();
                                             }
                                         }
                                     }

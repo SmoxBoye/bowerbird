@@ -27,6 +27,8 @@ Item {
     WheelHandler {
         enabled: root.wheelEnabled
         onWheel: event => {
+            if (event.angleDelta.y === 0)
+                return;
             const fine = (event.modifiers & Qt.ShiftModifier) !== 0;
             const dir = event.angleDelta.y > 0 ? 1 : -1;
             root.wheelStepped(dir, fine);

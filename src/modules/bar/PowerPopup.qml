@@ -70,6 +70,14 @@ PanelWindow {
         onTriggered: root.grabbingFocus = false
     }
 
+    Connections {
+        target: ShellState
+        function onPowerPopupOpenChanged() {
+            if (!ShellState.powerPopupOpen)
+                root.close();
+        }
+    }
+
     HyprlandFocusGrab {
         active: root.visible
         windows: [root]

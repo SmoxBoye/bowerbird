@@ -477,18 +477,27 @@ Singleton {
     onHeadsetChargingChanged: _checkHeadsetAlerts()
     onHasHeadsetChanged: _checkHeadsetAlerts()
 
+    function _syncAutoPowerSaver() {
+        if (!Config.stats.autoPowerSaverOnBattery || !powerProfilesAvailable || !hasLaptopBattery)
+            return;
+        if (laptopCharging || laptopFull) {
+            if (powerProfile === PowerProfile.PowerSaver)
+                setPowerProfile(PowerProfile.Balanced);
+        } else {
+            setPowerProfile(PowerProfile.PowerSaver);
+        }
+    }
+
     onLaptopPercentChanged: _checkLaptopAlerts()
     onLaptopChargingChanged: {
         _checkLaptopAlerts();
         _sampleLaptopDischarge();
-        if (Config.stats.autoPowerSaverOnBattery && powerProfilesAvailable && hasLaptopBattery) {
-            if (laptopCharging || laptopFull) {
-                if (powerProfile === PowerProfile.PowerSaver)
-                    setPowerProfile(PowerProfile.Balanced);
-            } else {
-                setPowerProfile(PowerProfile.PowerSaver);
-            }
-        }
+        _syncAutoPowerSaver();
+    }
+    onLaptopFullChanged: {
+        _checkLaptopAlerts();
+        _sampleLaptopDischarge();
+        _syncAutoPowerSaver();
     }
     onHasLaptopBatteryChanged: {
         _checkLaptopAlerts();

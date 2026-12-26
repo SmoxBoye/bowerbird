@@ -41,7 +41,9 @@ Pill {
         }
 
         Text {
+            id: timerText
             anchors.verticalCenter: parent.verticalCenter
+            textFormat: Text.PlainText
             text: {
                 if (!root.activeTimer)
                     return "";
@@ -66,7 +68,7 @@ Pill {
             SequentialAnimation on opacity {
                 running: root.visible && (root.isFinished || root.isSoon)
                 loops: Animation.Infinite
-                onRunningChanged: if (!running) opacity = 1.0
+                onRunningChanged: if (!running) timerText.opacity = 1.0
                 NumberAnimation { to: 0.45; duration: 600; easing.type: Easing.InOutSine }
                 NumberAnimation { to: 1.0; duration: 600; easing.type: Easing.InOutSine }
             }
