@@ -180,31 +180,38 @@ ShellRoot {
         target: "bowerbird"
 
         function compact(): void {
-            Workspaces.compactMonitor("");
+            if (!ShellState.locked)
+                Workspaces.compactMonitor("");
         }
 
         function toggleLauncher(): void {
-            ShellState.toggleLauncher();
+            if (!ShellState.locked)
+                ShellState.toggleLauncher();
         }
 
         function toggleAudio(): void {
-            ShellState.toggleAudio();
+            if (!ShellState.locked)
+                ShellState.toggleAudio();
         }
 
         function toggleNetwork(tab: string): void {
-            ShellState.toggleNetwork(tab || "auto");
+            if (!ShellState.locked)
+                ShellState.toggleNetwork(tab || "auto");
         }
 
         function toggleWifi(): void {
-            Network.toggleWifi();
+            if (!ShellState.locked)
+                Network.toggleWifi();
         }
 
         function toggleBluetooth(): void {
-            Network.toggleBluetooth();
+            if (!ShellState.locked)
+                Network.toggleBluetooth();
         }
 
         function toggleVpn(): void {
-            Network.togglePrimaryVpn();
+            if (!ShellState.locked)
+                Network.togglePrimaryVpn();
         }
 
         function reloadConfig(): void {
@@ -240,7 +247,8 @@ ShellRoot {
         }
 
         function toggleMicMute(): void {
-            Privacy.toggleMicMute();
+            if (!ShellState.locked)
+                Privacy.toggleMicMute();
         }
 
         function audioStatus(): string {
@@ -266,11 +274,13 @@ ShellRoot {
         }
 
         function testBatteryAlert(device: string, tier: string): void {
-            Power.triggerTestAlert(device, tier);
+            if (!ShellState.locked)
+                Power.triggerTestAlert(device, tier);
         }
 
         function dismissBatteryAlert(): void {
-            Power.dismissAlert();
+            if (!ShellState.locked)
+                Power.dismissAlert();
         }
 
         function cyclePowerProfile(): void {
@@ -282,43 +292,48 @@ ShellRoot {
         }
 
         function toggleCaffeine(): void {
-            ShellState.toggleCaffeine();
+            if (!ShellState.locked)
+                ShellState.toggleCaffeine();
         }
 
         function toggleClipboard(): void {
-            if (Config.modules.clipboard)
+            if (!ShellState.locked && Config.modules.clipboard)
                 ShellState.openLauncherWithPrefix("c ");
         }
 
         function toggleTimers(): void {
-            if (Config.modules.timers)
+            if (!ShellState.locked && Config.modules.timers)
                 ShellState.openLauncherWithPrefix("t ");
         }
 
         function toggleEmoji(): void {
-            if (Config.modules.emoji)
+            if (!ShellState.locked && Config.modules.emoji)
                 ShellState.openLauncherWithPrefix("e ");
         }
 
         function startTimer(spec: string): void {
-            if (Config.modules.timers)
+            if (!ShellState.locked && Config.modules.timers)
                 Timers.startFromQuery(spec);
         }
 
         function cancelTimers(): void {
-            Timers.cancelAll();
+            if (!ShellState.locked)
+                Timers.cancelAll();
         }
 
         function toggleInputMethod(): void {
-            KeyboardLayout.toggle();
+            if (!ShellState.locked)
+                KeyboardLayout.toggle();
         }
 
         function setJapanese(): void {
-            KeyboardLayout.setJapanese();
+            if (!ShellState.locked)
+                KeyboardLayout.setJapanese();
         }
 
         function setSwedish(): void {
-            KeyboardLayout.setSwedish();
+            if (!ShellState.locked)
+                KeyboardLayout.setSwedish();
         }
 
         function inputMethodStatus(): string {
@@ -335,7 +350,8 @@ ShellRoot {
         }
 
         function toggleKiwiOverlay(): void {
-            ShellState.toggleKiwi();
+            if (!ShellState.locked)
+                ShellState.toggleKiwi();
         }
 
         function cycleKiwiPreset(): void {
@@ -359,11 +375,13 @@ ShellRoot {
         }
 
         function toggleNotifications(): void {
-            ShellState.toggleNotifications();
+            if (!ShellState.locked)
+                ShellState.toggleNotifications();
         }
 
         function toggleSidebar(): void {
-            ShellState.toggleNotifications();
+            if (!ShellState.locked)
+                ShellState.toggleNotifications();
         }
 
         function toggleDnd(): void {
@@ -383,15 +401,18 @@ ShellRoot {
         }
 
         function dismissPopups(): void {
-            Notifications.dismissAllPopups();
+            if (!ShellState.locked)
+                Notifications.dismissAllPopups();
         }
 
         function clearNotifications(): void {
-            Notifications.clearAll();
+            if (!ShellState.locked)
+                Notifications.clearAll();
         }
 
         function testNotification(app: string, summary: string, body: string, urgency: string): void {
-            Notifications.sendTestNotification(app, summary, body, urgency);
+            if (!ShellState.locked)
+                Notifications.sendTestNotification(app, summary, body, urgency);
         }
 
         function notificationsStatus(): string {
@@ -419,21 +440,27 @@ ShellRoot {
         }
 
         function toggleYakuSheet(): void {
-            ShellState.toggleYakuSheet();
+            if (!ShellState.locked)
+                ShellState.toggleYakuSheet();
         }
 
         function popOutYakuSheet(): void {
-            ShellState.popOutYakuSheet();
+            if (!ShellState.locked)
+                ShellState.popOutYakuSheet();
         }
 
-        function lock(): void {
-            if (Config.modules.lock)
-                ShellState.lock(false);
+        function lock(): string {
+            if (!Config.modules.lock)
+                return "disabled";
+            ShellState.lock(false);
+            return "ok";
         }
 
-        function lockGrace(): void {
-            if (Config.modules.lock)
-                ShellState.lock(true);
+        function lockGrace(): string {
+            if (!Config.modules.lock)
+                return "disabled";
+            ShellState.lock(true);
+            return "ok";
         }
 
         function lockStatus(): string {

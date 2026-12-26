@@ -15,7 +15,7 @@ Singleton {
     // raw Latin input, then restore Japanese when the overlay closes.
     property bool _pausedForOverlay: false
 
-    readonly property bool _rawIsJapanese: {
+    readonly property bool rawIsJapanese: {
         const id = (currentId || "").toLowerCase();
         return id === "mozc"
             || id === "anthy"
@@ -26,7 +26,7 @@ Singleton {
             || id.endsWith("-jp");
     }
 
-    readonly property bool isJapanese: _pausedForOverlay || _rawIsJapanese
+    readonly property bool isJapanese: _pausedForOverlay || rawIsJapanese
     readonly property bool overlayActive: ShellState.locked
         || ShellState.launcherOpen
         || ShellState.audioOpen
@@ -40,7 +40,7 @@ Singleton {
 
     onOverlayActiveChanged: {
         if (overlayActive) {
-            if (_rawIsJapanese && !_pausedForOverlay) {
+            if (rawIsJapanese && !_pausedForOverlay) {
                 _pausedForOverlay = true;
                 _runSwitch("-c", "");
             }

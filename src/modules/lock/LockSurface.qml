@@ -73,8 +73,16 @@ WlSessionLockSurface {
         }
 
         function onAuthenticatingChanged() {
-            if (!surface.lockAuth.authenticating && surface.isPrimarySurface)
+            if (!surface.isPrimarySurface || !surface.lockAuth)
+                return;
+            if (surface.lockAuth.authenticating) {
+                Qt.callLater(() => {
+                    if (surface.lockAuth && surface.lockAuth.authenticating)
+                        surfaceKeyFallback.forceActiveFocus();
+                });
+            } else {
                 Qt.callLater(() => surface.focusPrompt());
+            }
         }
     }
 
@@ -117,6 +125,8 @@ WlSessionLockSurface {
             readonly property bool ready: status === Image.Ready && source.toString().length > 0
             anchors.fill: parent
             source: Config.lock.wallpaper ? Config.lock.wallpaper : ""
+            sourceSize.width: surface.width > 0 ? surface.width : 1920
+            sourceSize.height: surface.height > 0 ? surface.height : 1080
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             visible: ready && Config.lock.blurStrength <= 0.01
@@ -138,6 +148,50 @@ WlSessionLockSurface {
             visible: wallpaperImg.ready
             color: Theme.bg
             opacity: Math.max(0, Math.min(0.9, Config.lock.dimOpacity))
+        }
+    }
+
+    // Fallback key handler: catches keys on secondary monitors (promotes monitor & preserves first char)
+    // and catches Escape while PAM verification is in progress (when passwordInput is disabled).
+    Item {
+        id: surfaceKeyFallback
+        anchors.fill: parent
+        focus: !surface.isPrimarySurface || (surface.lockAuth && surface.lockAuth.authenticating)
+
+        Keys.onPressed: event => {
+            if (surface.lockAuth && surface.lockAuth.graceActive) {
+                if (surface.lockAuth.tryGraceUnlock()) {
+                    event.accepted = true;
+                    return;
+                }
+            }
+
+            if (event.key === Qt.Key_Escape && surface.lockAuth) {
+                surface.lockAuth.clearInput();
+                event.accepted = true;
+                return;
+            }
+
+            if (!surface.isPrimarySurface) {
+                surface.monitorActivated(surface.monitorName);
+                if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                    if (surface.lockAuth)
+                        surface.lockAuth.submit();
+                    event.accepted = true;
+                    return;
+                }
+                if (event.key === Qt.Key_Backspace && surface.lockAuth && surface.lockAuth.password.length > 0) {
+                    surface.lockAuth.password = surface.lockAuth.password.slice(0, -1);
+                    event.accepted = true;
+                    return;
+                }
+                if (event.text && event.text.length > 0 && event.text.charCodeAt(0) >= 0x20 && event.text.charCodeAt(0) !== 0x7f && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
+                    if (surface.lockAuth && !surface.lockAuth.authenticating)
+                        surface.lockAuth.password = surface.lockAuth.password + event.text;
+                    event.accepted = true;
+                    return;
+                }
+            }
         }
     }
 
@@ -181,7 +235,7 @@ WlSessionLockSurface {
     // =========================================================================
     // 2. Top-Right Status Strip (Primary Monitor Only)
     // =========================================================================
-    Row {
+    LockStatusStrip {
         visible: surface.isPrimarySurface && Config.lock.showStatusStrip
         anchors {
             top: parent.top
@@ -189,182 +243,11 @@ WlSessionLockSurface {
             topMargin: Math.round((surface.compactVertical ? 16 : 24) * surface.uiScale)
             rightMargin: Math.round((surface.compactVertical ? 18 : 28) * surface.uiScale)
         }
-        spacing: Math.round(8 * surface.uiScale)
+        uiScale: surface.uiScale
         opacity: surface._entered ? 1.0 : 0.0
 
         Behavior on opacity {
             NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
-        }
-
-        // Unread notification count badge (privacy-safe: count only, zero preview)
-        Rectangle {
-            visible: Config.lock.showNotificationsBadge && Config.modules.notifications && Notifications.unreadCount > 0
-            width: notifBadgeRow.implicitWidth + Math.round(24 * surface.uiScale)
-            height: Math.round(34 * surface.uiScale)
-            radius: Math.round(Theme.radius * surface.uiScale)
-            color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.80)
-            border.width: 1
-            border.color: Notifications.hasUnreadCritical ? Theme.red : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.6)
-
-            Row {
-                id: notifBadgeRow
-                anchors.centerIn: parent
-                spacing: Math.round(7 * surface.uiScale)
-
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: Notifications.dnd ? "󰂛" : "󰂚"
-                    color: Notifications.hasUnreadCritical ? Theme.red : (Notifications.dnd ? Theme.yellow : Theme.accent)
-                    font { family: Theme.fontFamily; pixelSize: Math.round((Theme.fontSize + 2) * surface.uiScale) }
-                }
-
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: Notifications.unreadCount
-                    color: Theme.fg
-                    font { family: Theme.fontFamily; pixelSize: Math.round(Theme.fontSize * surface.uiScale); bold: true }
-                }
-            }
-        }
-
-        // Network / VPN / Bluetooth indicator pill
-        Rectangle {
-            visible: Network.hasWifi || Network.hasWired || Network.hasBluetooth || Network.vpnActive
-            width: netBadgeRow.implicitWidth + Math.round(24 * surface.uiScale)
-            height: Math.round(34 * surface.uiScale)
-            radius: Math.round(Theme.radius * surface.uiScale)
-            color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.80)
-            border.width: 1
-            border.color: Qt.rgba(Theme.muted.r, Theme.muted.g, Theme.muted.b, 0.55)
-
-            Row {
-                id: netBadgeRow
-                anchors.centerIn: parent
-                spacing: Math.round(9 * surface.uiScale)
-
-                Text {
-                    visible: Network.hasWifi || Network.hasWired
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: Network.barNetworkIcon
-                    color: (Network.wiredConnected || Network.wifiConnected)
-                        ? (Network.limitedConnectivity ? Theme.yellow : Theme.blue)
-                        : Theme.muted
-                    font { family: Theme.fontFamily; pixelSize: Math.round((Theme.fontSize + 2) * surface.uiScale) }
-                }
-
-                Text {
-                    visible: Network.vpnActive
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "󰖂"
-                    color: Theme.green
-                    font { family: Theme.fontFamily; pixelSize: Math.round((Theme.fontSize + 2) * surface.uiScale) }
-                }
-
-                Text {
-                    visible: Network.hasBluetooth && Network.bluetoothConnectedCount > 0
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "󰂱"
-                    color: Theme.accent
-                    font { family: Theme.fontFamily; pixelSize: Math.round((Theme.fontSize + 2) * surface.uiScale) }
-                }
-            }
-        }
-
-        // Mouse battery pill (shown when connected)
-        Rectangle {
-            visible: Config.stats.showMouseBattery && Power.hasMouse
-            width: mouseBadgeRow.implicitWidth + Math.round(24 * surface.uiScale)
-            height: Math.round(34 * surface.uiScale)
-            radius: Math.round(Theme.radius * surface.uiScale)
-            color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.80)
-            border.width: 1
-            border.color: Power.mouseLow ? Theme.red : Qt.rgba(Theme.muted.r, Theme.muted.g, Theme.muted.b, 0.55)
-
-            Row {
-                id: mouseBadgeRow
-                anchors.centerIn: parent
-                spacing: Math.round(7 * surface.uiScale)
-
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "󰍽"
-                    color: Power.mouseLow ? Theme.red : (Power.mouseCharging ? Theme.green : Theme.yellow)
-                    font { family: Theme.fontFamily; pixelSize: Math.round((Theme.fontSize + 2) * surface.uiScale) }
-                }
-
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: Power.mouseLabel
-                    color: Power.mouseLow ? Theme.red : Theme.fg
-                    font { family: Theme.fontFamily; pixelSize: Math.round(Theme.fontSize * surface.uiScale); bold: true }
-                }
-            }
-        }
-
-        // Headset battery pill (shown when connected)
-        Rectangle {
-            visible: Config.stats.showHeadsetBattery && Power.hasHeadset && (Power.headsetPercent >= 0 || Power.headsetCharging)
-            width: headsetBadgeRow.implicitWidth + Math.round(24 * surface.uiScale)
-            height: Math.round(34 * surface.uiScale)
-            radius: Math.round(Theme.radius * surface.uiScale)
-            color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.80)
-            border.width: 1
-            border.color: Power.headsetLow ? Theme.red : Qt.rgba(Theme.muted.r, Theme.muted.g, Theme.muted.b, 0.55)
-
-            Row {
-                id: headsetBadgeRow
-                anchors.centerIn: parent
-                spacing: Math.round(7 * surface.uiScale)
-
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "󰋋"
-                    color: Power.headsetLow ? Theme.red : (Power.headsetCharging ? Theme.green : Theme.yellow)
-                    font { family: Theme.fontFamily; pixelSize: Math.round((Theme.fontSize + 2) * surface.uiScale) }
-                }
-
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: Power.headsetLabel
-                    color: Power.headsetLow ? Theme.red : Theme.fg
-                    font { family: Theme.fontFamily; pixelSize: Math.round(Theme.fontSize * surface.uiScale); bold: true }
-                }
-            }
-        }
-
-        // Laptop battery pill (shown when present)
-        Rectangle {
-            visible: Config.stats.showLaptopBattery && Power.hasLaptopBattery
-            width: batBadgeRow.implicitWidth + Math.round(24 * surface.uiScale)
-            height: Math.round(34 * surface.uiScale)
-            radius: Math.round(Theme.radius * surface.uiScale)
-            color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.80)
-            border.width: 1
-            border.color: Power.laptopLow
-                ? Theme.red
-                : ((Power.laptopCharging || Power.laptopFull) ? Theme.green : Qt.rgba(Theme.muted.r, Theme.muted.g, Theme.muted.b, 0.55))
-
-            Row {
-                id: batBadgeRow
-                anchors.centerIn: parent
-                spacing: Math.round(7 * surface.uiScale)
-
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: Power.laptopIcon
-                    color: Power.laptopLow
-                        ? Theme.red
-                        : ((Power.laptopCharging || Power.laptopFull) ? Theme.green : (Power.laptopPercent <= 35 ? Theme.yellow : Theme.blue))
-                    font { family: Theme.fontFamily; pixelSize: Math.round((Theme.fontSize + 2) * surface.uiScale) }
-                }
-
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: Power.laptopLabel
-                    color: Power.laptopLow ? Theme.red : ((Power.laptopCharging || Power.laptopFull) ? Theme.green : Theme.fg)
-                    font { family: Theme.fontFamily; pixelSize: Math.round(Theme.fontSize * surface.uiScale); bold: true }
-                }
-            }
         }
     }
 
@@ -449,6 +332,13 @@ WlSessionLockSurface {
                     ColorAnimation { duration: Theme.animFast }
                 }
 
+                // Absorb clicks inside the unlock card so they never fall through to background grace unlock
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    onPressed: surface.focusPrompt()
+                }
+
                 SequentialAnimation {
                     id: shakeAnim
                     NumberAnimation { target: unlockCard; property: "shakeOffset"; to: -12; duration: 45; easing.type: Easing.InOutQuad }
@@ -485,6 +375,7 @@ WlSessionLockSurface {
                         Text {
                             Layout.fillWidth: true
                             text: surface.lockAuth ? surface.lockAuth.username : ""
+                            textFormat: Text.PlainText
                             color: Theme.fg
                             elide: Text.ElideRight
                             font {
@@ -500,15 +391,15 @@ WlSessionLockSurface {
                             implicitHeight: Math.round(24 * surface.uiScale)
                             implicitWidth: kbLabel.implicitWidth + Math.round(14 * surface.uiScale)
                             radius: Math.round(5 * surface.uiScale)
-                            color: KeyboardLayout._rawIsJapanese
+                            color: KeyboardLayout.rawIsJapanese
                                 ? Qt.rgba(Theme.yellow.r, Theme.yellow.g, Theme.yellow.b, 0.2)
                                 : Theme.surface
 
                             Text {
                                 id: kbLabel
                                 anchors.centerIn: parent
-                                text: KeyboardLayout._rawIsJapanese ? "あ JP" : "SE"
-                                color: KeyboardLayout._rawIsJapanese ? Theme.yellow : Theme.muted
+                                text: KeyboardLayout.rawIsJapanese ? "あ JP" : "SE"
+                                color: KeyboardLayout.rawIsJapanese ? Theme.yellow : Theme.muted
                                 font {
                                     family: Theme.fontFamily
                                     pixelSize: Math.round((Theme.fontSize - 2) * surface.uiScale)
@@ -519,6 +410,7 @@ WlSessionLockSurface {
                             HoverHandler { cursorShape: Qt.PointingHandCursor }
                             TapHandler {
                                 acceptedButtons: Qt.LeftButton
+                                gesturePolicy: TapHandler.ReleaseWithinBounds
                                 onTapped: {
                                     KeyboardLayout.setSwedish();
                                     surface.focusPrompt();
@@ -639,6 +531,7 @@ WlSessionLockSurface {
                                 HoverHandler { id: submitHover; cursorShape: Qt.PointingHandCursor }
                                 TapHandler {
                                     acceptedButtons: Qt.LeftButton
+                                    gesturePolicy: TapHandler.ReleaseWithinBounds
                                     onTapped: if (surface.lockAuth) surface.lockAuth.submit()
                                 }
                             }
@@ -667,6 +560,7 @@ WlSessionLockSurface {
                             Layout.fillWidth: true
                             visible: surface.lockAuth && surface.lockAuth.statusMessage.length > 0
                             text: surface.lockAuth ? surface.lockAuth.statusMessage : ""
+                            textFormat: Text.PlainText
                             color: (surface.lockAuth && surface.lockAuth.isError) ? Theme.red : Theme.accent
                             elide: Text.ElideRight
                             horizontalAlignment: (surface.lockAuth && surface.lockAuth.capsLockOn) ? Text.AlignRight : Text.AlignHCenter

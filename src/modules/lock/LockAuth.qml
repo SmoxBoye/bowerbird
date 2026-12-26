@@ -10,7 +10,7 @@ Scope {
     signal authenticated()
     signal graceUnlocked()
 
-    readonly property string username: Quickshell.env("USER") || "user"
+    readonly property string username: Quickshell.env("USER") || Quickshell.env("LOGNAME") || "user"
 
     // Shared across all monitor surfaces so moving cursor between monitors never drops typed input
     property string password: ""
@@ -22,24 +22,26 @@ Scope {
     property bool capsLockOn: false
 
     // Grace period state (used for idle locks via --grace)
+    // Tracked with monotonic timer ticks rather than wall-clock Date.now() so NTP jumps can't extend grace
     property bool graceActive: false
     property int graceRemainingSec: 0
-    property double _graceEndMs: 0
-    property double _lockStartedMs: 0
+    property int _graceElapsedMs: 0
+    property int _graceTotalMs: 0
 
     property string _pendingPassword: ""
     property bool _responseSent: false
+    property bool _hadPamError: false
 
     function beginLock(withGrace) {
         reset();
-        _lockStartedMs = Date.now();
         refreshCapsLock();
 
         const secs = Math.max(0, Config.lock.graceSeconds);
         if (withGrace && secs > 0) {
             graceActive = true;
             graceRemainingSec = secs;
-            _graceEndMs = _lockStartedMs + secs * 1000;
+            _graceElapsedMs = 0;
+            _graceTotalMs = secs * 1000;
             graceTickTimer.start();
         }
     }
@@ -47,27 +49,45 @@ Scope {
     function reset() {
         graceTickTimer.stop();
         errorClearTimer.stop();
+        pamTimeoutTimer.stop();
+        authenticating = false;
         if (pam.active)
             pam.abort();
         password = "";
         _pendingPassword = "";
         _responseSent = false;
-        authenticating = false;
+        _hadPamError = false;
         statusMessage = "";
         isError = false;
         failedAttempts = 0;
         graceActive = false;
         graceRemainingSec = 0;
+        _graceElapsedMs = 0;
+        _graceTotalMs = 0;
+    }
+
+    function cancelVerification() {
+        if (!authenticating)
+            return;
+        pamTimeoutTimer.stop();
+        authenticating = false;
+        _pendingPassword = "";
+        _responseSent = false;
+        _hadPamError = false;
+        if (pam.active)
+            pam.abort();
+        isError = false;
+        statusMessage = "Cancelled";
+        errorClearTimer.restart();
     }
 
     function tryGraceUnlock() {
         if (!graceActive || authenticating)
             return false;
-        const now = Date.now();
-        // Ignore tiny residual input in the first 350ms after lock engages
-        if (now - _lockStartedMs < 350)
+        // Ignore tiny residual input in the first ~350ms after lock engages
+        if (_graceElapsedMs < 350)
             return false;
-        if (now > _graceEndMs) {
+        if (_graceElapsedMs >= _graceTotalMs) {
             graceActive = false;
             graceRemainingSec = 0;
             graceTickTimer.stop();
@@ -97,15 +117,18 @@ Scope {
         cancelGrace();
         errorClearTimer.stop();
 
+        if (pam.active) {
+            authenticating = false;
+            pam.abort();
+        }
+
         _pendingPassword = password;
         _responseSent = false;
+        _hadPamError = false;
         password = "";
         authenticating = true;
         isError = false;
         statusMessage = "Verifying…";
-
-        if (pam.active)
-            pam.abort();
 
         const started = pam.start();
         if (!started) {
@@ -115,11 +138,15 @@ Scope {
             statusMessage = "Could not start PAM (" + pam.config + ")";
             shakeToken++;
             errorClearTimer.restart();
+            return;
         }
+        pamTimeoutTimer.restart();
     }
 
     function clearInput() {
-        if (!authenticating)
+        if (authenticating)
+            cancelVerification();
+        else
             password = "";
     }
 
@@ -134,24 +161,48 @@ Scope {
         user: root.username
 
         onResponseRequiredChanged: {
+            if (!root.authenticating)
+                return;
             if (pam.responseRequired && !root._responseSent) {
                 const secret = root._pendingPassword;
                 root._pendingPassword = "";
                 root._responseSent = true;
                 pam.respond(secret);
+            } else if (pam.responseRequired && root._responseSent) {
+                // Unexpected extra PAM challenge (e.g. 2FA/OTP) cannot be answered here; abort cleanly
+                pamTimeoutTimer.stop();
+                root.authenticating = false;
+                root._pendingPassword = "";
+                root._responseSent = false;
+                if (pam.active)
+                    pam.abort();
+                root.isError = true;
+                root.shakeToken++;
+                root.statusMessage = pam.message || "Additional PAM prompt unsupported";
+                errorClearTimer.restart();
             }
         }
 
         onCompleted: result => {
+            if (!root.authenticating)
+                return;
+            pamTimeoutTimer.stop();
             root._pendingPassword = "";
             root._responseSent = false;
             root.authenticating = false;
 
             if (result === PamResult.Success) {
+                root._hadPamError = false;
                 root.isError = false;
                 root.statusMessage = "";
                 root.failedAttempts = 0;
                 root.authenticated();
+                return;
+            }
+
+            // If onError already reported this failure, avoid overwriting message or double-shaking
+            if (root._hadPamError) {
+                root._hadPamError = false;
                 return;
             }
 
@@ -168,8 +219,12 @@ Scope {
         }
 
         onError: err => {
+            if (!root.authenticating)
+                return;
+            pamTimeoutTimer.stop();
             root._pendingPassword = "";
             root._responseSent = false;
+            root._hadPamError = true;
             root.authenticating = false;
             root.isError = true;
             root.shakeToken++;
@@ -179,11 +234,31 @@ Scope {
     }
 
     Timer {
+        id: pamTimeoutTimer
+        interval: 15000
+        repeat: false
+        onTriggered: {
+            if (root.authenticating) {
+                root.authenticating = false;
+                root._pendingPassword = "";
+                root._responseSent = false;
+                if (pam.active)
+                    pam.abort();
+                root.isError = true;
+                root.shakeToken++;
+                root.statusMessage = "Authentication timed out — try again";
+                errorClearTimer.restart();
+            }
+        }
+    }
+
+    Timer {
         id: graceTickTimer
-        interval: 250
+        interval: 100
         repeat: true
         onTriggered: {
-            const remMs = root._graceEndMs - Date.now();
+            root._graceElapsedMs += interval;
+            const remMs = root._graceTotalMs - root._graceElapsedMs;
             if (remMs <= 0) {
                 root.graceActive = false;
                 root.graceRemainingSec = 0;

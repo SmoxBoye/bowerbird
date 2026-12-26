@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
-import Quickshell.Io
 import qs.config
 
 ColumnLayout {
@@ -44,6 +43,7 @@ ColumnLayout {
         visible: root.hintText.length > 0
         Layout.alignment: Qt.AlignRight
         text: root.hintText
+        textFormat: Text.PlainText
         color: Theme.yellow
         font {
             family: Theme.fontFamily
@@ -56,16 +56,27 @@ ColumnLayout {
         Layout.alignment: Qt.AlignRight
         spacing: Math.round(8 * root.uiScale)
 
-        // Suspend — single click
+        // Suspend — hold-to-confirm so accidental clicks cannot suspend
         Rectangle {
+            id: suspendBtn
+            property real holdProgress: 0
+            property bool holding: false
+
             width: suspendRow.implicitWidth + Math.round(24 * root.uiScale)
             height: Math.round(38 * root.uiScale)
             radius: Math.round(Theme.radius * root.uiScale)
-            color: suspendHover.hovered
+            clip: true
+            color: (suspendHover.hovered || holding)
                 ? Qt.rgba(Theme.blue.r, Theme.blue.g, Theme.blue.b, 0.22)
                 : Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.80)
             border.width: 1
-            border.color: suspendHover.hovered ? Theme.blue : Qt.rgba(Theme.muted.r, Theme.muted.g, Theme.muted.b, 0.55)
+            border.color: (suspendHover.hovered || holding) ? Theme.blue : Qt.rgba(Theme.muted.r, Theme.muted.g, Theme.muted.b, 0.55)
+
+            Rectangle {
+                anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+                width: Math.round(parent.width * suspendBtn.holdProgress)
+                color: Qt.rgba(Theme.blue.r, Theme.blue.g, Theme.blue.b, 0.38)
+            }
 
             Row {
                 id: suspendRow
@@ -87,10 +98,44 @@ ColumnLayout {
                 }
             }
 
+            NumberAnimation {
+                id: suspendHoldAnim
+                target: suspendBtn
+                property: "holdProgress"
+                from: 0
+                to: 1
+                duration: Math.max(400, Config.launcher.confirmDelayMs)
+                onFinished: {
+                    if (suspendBtn.holding) {
+                        suspendBtn.holding = false;
+                        suspendBtn.holdProgress = 0;
+                        root._runCommand(root._toCmd(Config.launcher.suspendCommand));
+                    }
+                }
+            }
+
             HoverHandler { id: suspendHover; cursorShape: Qt.PointingHandCursor }
-            TapHandler {
-                acceptedButtons: Qt.LeftButton
-                onTapped: root._runCommand(root._toCmd(Config.launcher.suspendCommand))
+            MouseArea {
+                anchors.fill: parent
+                onPressed: {
+                    suspendBtn.holding = true;
+                    suspendBtn.holdProgress = 0;
+                    root._showHint("Hold to Suspend…");
+                    suspendHoldAnim.restart();
+                }
+                onReleased: {
+                    if (suspendBtn.holding) {
+                        suspendBtn.holding = false;
+                        suspendHoldAnim.stop();
+                        suspendBtn.holdProgress = 0;
+                        root._showHint("Hold to confirm Suspend");
+                    }
+                }
+                onCanceled: {
+                    suspendBtn.holding = false;
+                    suspendHoldAnim.stop();
+                    suspendBtn.holdProgress = 0;
+                }
             }
         }
 
@@ -147,7 +192,7 @@ ColumnLayout {
                     if (rebootBtn.holding) {
                         rebootBtn.holding = false;
                         rebootBtn.holdProgress = 0;
-                        root._runCommand(root._toCmd(Config.launcher.rebootCommand));
+                        root._runCommand(["systemctl", "reboot"]);
                     }
                 }
             }
@@ -230,7 +275,7 @@ ColumnLayout {
                     if (shutdownBtn.holding) {
                         shutdownBtn.holding = false;
                         shutdownBtn.holdProgress = 0;
-                        root._runCommand(root._toCmd(Config.launcher.shutdownCommand));
+                        root._runCommand(["systemctl", "poweroff"]);
                     }
                 }
             }

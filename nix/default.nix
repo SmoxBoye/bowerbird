@@ -2,6 +2,9 @@
   lib,
   stdenvNoCC,
   makeWrapper,
+  runtimeShell,
+  coreutils,
+  jq,
   quickshell,
   headsetcontrol ? null,
   brightnessctl ? null,
@@ -14,7 +17,8 @@
 
 let
   runtimeDeps =
-    lib.optional (enableHeadset && headsetcontrol != null) headsetcontrol
+    [ jq ]
+    ++ lib.optional (enableHeadset && headsetcontrol != null) headsetcontrol
     ++ lib.optional (enableBrightness && brightnessctl != null) brightnessctl
     ++ lib.optionals (enableClipboard && cliphist != null) [ cliphist ]
     ++ lib.optionals (enableClipboard && wl-clipboard != null) [ wl-clipboard ];
@@ -43,14 +47,25 @@ stdenvNoCC.mkDerivation {
       ${lib.optionalString (runtimeDeps != [ ]) "--prefix PATH : ${lib.makeBinPath runtimeDeps}"}
 
     cat > $out/bin/bowerbird-lock <<EOF
-#!/usr/bin/env sh
+#!${runtimeShell}
 METHOD="lock"
 if [ "\$1" = "--grace" ]; then
   METHOD="lockGrace"
 fi
 
-if $out/bin/bowerbird ipc call bowerbird "\$METHOD" >/dev/null 2>&1; then
-  exit 0
+RESP="\$($out/bin/bowerbird ipc call bowerbird "\$METHOD" 2>/dev/null || true)"
+if [ "\$RESP" = "ok" ]; then
+  # Wait briefly for compositor ext-session-lock-v1 confirmation so suspend won't race ahead.
+  # Fail closed: if secure lock isn't confirmed before timeout, fall through to hyprlock/exit 1.
+  i=0
+  while [ "\$i" -lt 30 ]; do
+    STATUS="\$($out/bin/bowerbird ipc call bowerbird lockStatus 2>/dev/null || true)"
+    case "\$STATUS" in
+      *'"secure":true'*) exit 0 ;;
+    esac
+    ${coreutils}/bin/sleep 0.05
+    i=\$((i + 1))
+  done
 fi
 
 if command -v hyprlock >/dev/null 2>&1; then
