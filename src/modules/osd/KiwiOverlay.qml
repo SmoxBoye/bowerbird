@@ -186,8 +186,8 @@ PanelWindow {
     Rectangle {
         id: card
         anchors.centerIn: parent
-        width: Math.round(Config.kiwi.overlayWidth * root.uiScale)
-        height: cardCol.implicitHeight + Math.round(28 * root.uiScale)
+        width: Math.min(parent.width - Math.round(32 * root.uiScale), Math.round(Config.kiwi.overlayWidth * root.uiScale))
+        height: Math.min(parent.height - Math.round(48 * root.uiScale), cardCol.implicitHeight + Math.round(28 * root.uiScale))
         color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.96)
         radius: Math.round((Theme.radius + 4) * root.uiScale)
         border.width: 1
@@ -202,15 +202,22 @@ PanelWindow {
             onClicked: keyTarget.forceActiveFocus()
         }
 
-        ColumnLayout {
-            id: cardCol
+        Flickable {
+            id: kiwiFlick
             anchors {
-                left: parent.left
-                right: parent.right
-                top: parent.top
+                fill: parent
                 margins: Math.round(14 * root.uiScale)
             }
-            spacing: Math.round(10 * root.uiScale)
+            clip: true
+            contentWidth: width
+            contentHeight: cardCol.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: contentHeight > height
+
+            ColumnLayout {
+                id: cardCol
+                width: kiwiFlick.width
+                spacing: Math.round(10 * root.uiScale)
 
             // Header: title + master toggle + presets
             RowLayout {
@@ -534,6 +541,7 @@ PanelWindow {
                         }
                     }
                 }
+            }
             }
         }
     }

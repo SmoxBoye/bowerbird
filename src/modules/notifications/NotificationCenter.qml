@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Wayland
 import qs.config
 import qs.services
+import qs.components
 
 PanelWindow {
     id: root
@@ -378,7 +379,7 @@ PanelWindow {
                 }
             }
 
-            // --- 2. Quick Toggles: DND, Notif Blur, Stream Shield, Connectivity, Power Mode ---
+            // --- 2. Quick Toggles: DND, Notif Blur, Stream Shield, Connectivity ---
             SidebarQuickToggles {
                 Layout.fillWidth: true
                 uiScale: root.uiScale
@@ -386,6 +387,12 @@ PanelWindow {
                     root.close();
                     Qt.callLater(() => ShellState.openNetwork(tab));
                 }
+            }
+
+            // --- 2b. Active Media Controls (auto-hides when nothing is playing/paused) ---
+            MediaCard {
+                Layout.fillWidth: true
+                uiScale: root.uiScale
             }
 
             // --- 3. System Stats & Peripherals Overview ---

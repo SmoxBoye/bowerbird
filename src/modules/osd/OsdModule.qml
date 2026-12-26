@@ -3,6 +3,7 @@ import Quickshell
 
 Scope {
     VolumeOsd {}
+    BrightnessOsd {}
     KiwiOsd {}
     BatteryToast {}
 

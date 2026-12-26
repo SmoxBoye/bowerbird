@@ -152,6 +152,12 @@ ShellRoot {
         onPressed: if (!ShellState.locked) ShellState.toggleYakuSheet()
     }
 
+    GlobalShortcut {
+        name: "toggle-caffeine"
+        description: "Toggle Keep Awake (idle inhibitor)"
+        onPressed: if (!ShellState.locked) ShellState.toggleCaffeine()
+    }
+
     IpcHandler {
         target: "bowerbird"
 
@@ -255,6 +261,10 @@ ShellRoot {
 
         function setPowerProfile(name: string): void {
             Power.setPowerProfileByName(name);
+        }
+
+        function toggleCaffeine(): void {
+            ShellState.toggleCaffeine();
         }
 
         function toggleInputMethod(): void {

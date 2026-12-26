@@ -114,6 +114,7 @@ Singleton {
                 property int batteryEtaWarningMinutes: 20
                 property int batteryEtaWindowSeconds: 300
                 property int batteryEtaHalfLifeSeconds: 90
+                property bool autoPowerSaverOnBattery: false
                 property int batteryToastDurationMs: 8500
             }
 

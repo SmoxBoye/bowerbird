@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Layouts
-import Quickshell.Services.UPower
 import qs.config
 import qs.services
 
@@ -457,93 +456,6 @@ ColumnLayout {
             TapHandler {
                 acceptedButtons: Qt.RightButton
                 onTapped: root.networkRequested("vpn")
-            }
-        }
-    }
-
-    // Power Mode selector (Power Saver / Normal / Performance)
-    Rectangle {
-        visible: Power.powerProfilesAvailable
-        Layout.fillWidth: true
-        implicitHeight: Math.round(36 * root.uiScale)
-        radius: Math.round(Theme.radius * root.uiScale)
-        color: Theme.surface
-
-        RowLayout {
-            anchors {
-                fill: parent
-                margins: Math.round(3 * root.uiScale)
-            }
-            spacing: Math.round(4 * root.uiScale)
-
-            Repeater {
-                model: Power.hasPerformanceProfile
-                    ? [
-                        { profile: PowerProfile.PowerSaver, label: "Power Saver", icon: "󰌪", tone: "green" },
-                        { profile: PowerProfile.Balanced, label: "Normal", icon: "󰾅", tone: "accent" },
-                        { profile: PowerProfile.Performance, label: "Performance", icon: "󰓅", tone: "red" }
-                    ]
-                    : [
-                        { profile: PowerProfile.PowerSaver, label: "Power Saver", icon: "󰌪", tone: "green" },
-                        { profile: PowerProfile.Balanced, label: "Normal", icon: "󰾅", tone: "accent" }
-                    ]
-
-                Rectangle {
-                    id: modeBtn
-                    required property var modelData
-
-                    readonly property bool selected: Power.powerProfile === modelData.profile
-                    readonly property color accentColor: modelData.tone === "green"
-                        ? Theme.green
-                        : (modelData.tone === "red" ? Theme.red : Theme.accent)
-
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    radius: Math.max(4, Math.round((Theme.radius - 2) * root.uiScale))
-                    color: selected
-                        ? Qt.rgba(accentColor.r, accentColor.g, accentColor.b, 0.18)
-                        : (modeHover.hovered ? Theme.muted : "transparent")
-                    border.width: selected ? 1 : 0
-                    border.color: accentColor
-
-                    Behavior on color {
-                        ColorAnimation { duration: Theme.animFast }
-                    }
-
-                    RowLayout {
-                        anchors.centerIn: parent
-                        spacing: Math.round(5 * root.uiScale)
-
-                        Text {
-                            text: modeBtn.modelData.icon
-                            color: modeBtn.selected ? modeBtn.accentColor : Theme.muted
-                            font {
-                                family: Theme.fontFamily
-                                pixelSize: Math.round(Theme.fontSize * root.uiScale)
-                            }
-                        }
-
-                        Text {
-                            text: modeBtn.modelData.label
-                            color: modeBtn.selected ? modeBtn.accentColor : Theme.fg
-                            font {
-                                family: Theme.fontFamily
-                                pixelSize: Math.round((Theme.fontSize - 1) * root.uiScale)
-                                bold: modeBtn.selected
-                            }
-                        }
-                    }
-
-                    HoverHandler {
-                        id: modeHover
-                        cursorShape: Qt.PointingHandCursor
-                    }
-
-                    TapHandler {
-                        acceptedButtons: Qt.LeftButton
-                        onTapped: Power.setPowerProfile(modeBtn.modelData.profile)
-                    }
-                }
             }
         }
     }

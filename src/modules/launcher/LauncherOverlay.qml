@@ -38,6 +38,7 @@ PanelWindow {
         searchInput.text = "";
         queryText = "";
         selectedIndex = 0;
+        resultsFlick.contentY = 0;
         cancelConfirm();
         launcherProviders.onLauncherOpened();
         // Briefly take Exclusive focus on map so typing works immediately even
@@ -382,6 +383,27 @@ PanelWindow {
             selectedIndex = results.length - 1;
     }
 
+    onSelectedIndexChanged: {
+        Qt.callLater(() => {
+            if (!resultsFlick || !resultsRepeater || selectedIndex < 0 || selectedIndex >= resultsRepeater.count)
+                return;
+            const item = resultsRepeater.itemAt(selectedIndex);
+            if (!item)
+                return;
+            const maxScroll = Math.max(0, resultsFlick.contentHeight - resultsFlick.height);
+            if (maxScroll <= 0) {
+                resultsFlick.contentY = 0;
+                return;
+            }
+            const top = item.y;
+            const bottom = item.y + item.height;
+            if (top < resultsFlick.contentY)
+                resultsFlick.contentY = Math.max(0, top);
+            else if (bottom > resultsFlick.contentY + resultsFlick.height)
+                resultsFlick.contentY = Math.min(maxScroll, bottom - resultsFlick.height);
+        });
+    }
+
     function setQuery(nextText) {
         const clean = String(nextText || "");
         cancelConfirm();
@@ -502,12 +524,17 @@ PanelWindow {
     Rectangle {
         id: card
         anchors.centerIn: parent
-        width: Math.round(Config.launcher.width * root.uiScale)
-        height: cardColumn.implicitHeight + Math.round(24 * root.uiScale)
+        width: Math.min(parent.width - Math.round(32 * root.uiScale), Math.round(Config.launcher.width * root.uiScale))
+        height: Math.min(parent.height - Math.round(48 * root.uiScale), cardColumn.implicitHeight + Math.round(24 * root.uiScale))
         color: Theme.bg
         radius: Math.round((Theme.radius + 4) * root.uiScale)
         border.width: 1
         border.color: root.pendingAction ? root.pendingAction.accentColor : Theme.muted
+
+        readonly property int maxResultsHeight: Math.max(
+            Math.round(160 * root.uiScale),
+            parent.height - Math.round(250 * root.uiScale)
+        )
 
         Behavior on border.color {
             ColorAnimation { duration: Theme.animFast }
@@ -702,68 +729,81 @@ PanelWindow {
                 }
             }
 
-            // Results list
-            ColumnLayout {
+            // Results list (scrolls cleanly on compact 768px displays)
+            Flickable {
+                id: resultsFlick
                 Layout.fillWidth: true
-                spacing: Math.round(3 * root.uiScale)
+                Layout.preferredHeight: Math.min(resultsCol.implicitHeight, card.maxResultsHeight)
+                contentWidth: width
+                contentHeight: resultsCol.implicitHeight
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                interactive: contentHeight > height
 
-                Repeater {
-                    model: root.results
+                ColumnLayout {
+                    id: resultsCol
+                    width: resultsFlick.width
+                    spacing: Math.round(3 * root.uiScale)
 
-                    LauncherResultRow {
-                        required property var modelData
-                        required property int index
+                    Repeater {
+                        id: resultsRepeater
+                        model: root.results
 
-                        item: modelData
-                        isSelected: index === root.selectedIndex
-                        uiScale: root.uiScale
+                        LauncherResultRow {
+                            required property var modelData
+                            required property int index
 
-                        onActivated: {
-                            root.selectedIndex = index;
-                            root.activateItem(modelData);
+                            item: modelData
+                            isSelected: index === root.selectedIndex
+                            uiScale: root.uiScale
+
+                            onActivated: {
+                                root.selectedIndex = index;
+                                root.activateItem(modelData);
+                            }
                         }
                     }
-                }
 
-                Text {
-                    readonly property string providerErr: (root.activeMode === "provider" && root.activeProvider)
-                        ? launcherProviders.providerError(root.activeProvider.id)
-                        : ""
-                    readonly property bool providerLoading: (root.activeMode === "provider" && root.activeProvider)
-                        ? launcherProviders.isProviderLoading(root.activeProvider.id)
-                        : false
+                    Text {
+                        readonly property string providerErr: (root.activeMode === "provider" && root.activeProvider)
+                            ? launcherProviders.providerError(root.activeProvider.id)
+                            : ""
+                        readonly property bool providerLoading: (root.activeMode === "provider" && root.activeProvider)
+                            ? launcherProviders.isProviderLoading(root.activeProvider.id)
+                            : false
 
-                    visible: root.results.length === 0
-                    Layout.fillWidth: true
-                    Layout.topMargin: Math.round(12 * root.uiScale)
-                    Layout.bottomMargin: Math.round(12 * root.uiScale)
-                    horizontalAlignment: Text.AlignHCenter
-                    elide: Text.ElideRight
-                    text: {
-                        const _rev = launcherProviders.revision;
-                        if (root.activeMode === "calc")
-                            return "Type an expression, e.g. 2+2*5 or sqrt(144)";
-                        if (root.activeMode === "shell")
-                            return "Type a shell command to run";
-                        if (root.activeMode === "yaku")
-                            return "Try: flush, 2 han open, yakuman, furiten, or 3 han 40 fu";
-                        if (root.activeMode === "provider" && root.activeProvider) {
-                            if (providerErr)
-                                return "Provider error: " + providerErr;
-                            if (providerLoading)
-                                return "Loading " + root.activeProvider.badge.toLowerCase() + "...";
-                            if (root.activeProvider.minQueryLength > 0 && root.strippedQuery.length < root.activeProvider.minQueryLength)
-                                return root.activeProvider.placeholder;
-                            if (root.strippedQuery.length === 0)
-                                return root.activeProvider.placeholder;
+                        visible: root.results.length === 0
+                        Layout.fillWidth: true
+                        Layout.topMargin: Math.round(12 * root.uiScale)
+                        Layout.bottomMargin: Math.round(12 * root.uiScale)
+                        horizontalAlignment: Text.AlignHCenter
+                        elide: Text.ElideRight
+                        text: {
+                            const _rev = launcherProviders.revision;
+                            if (root.activeMode === "calc")
+                                return "Type an expression, e.g. 2+2*5 or sqrt(144)";
+                            if (root.activeMode === "shell")
+                                return "Type a shell command to run";
+                            if (root.activeMode === "yaku")
+                                return "Try: flush, 2 han open, yakuman, furiten, or 3 han 40 fu";
+                            if (root.activeMode === "provider" && root.activeProvider) {
+                                if (providerErr)
+                                    return "Provider error: " + providerErr;
+                                if (providerLoading)
+                                    return "Loading " + root.activeProvider.badge.toLowerCase() + "...";
+                                if (root.activeProvider.minQueryLength > 0 && root.strippedQuery.length < root.activeProvider.minQueryLength)
+                                    return root.activeProvider.placeholder;
+                                if (root.strippedQuery.length === 0)
+                                    return root.activeProvider.placeholder;
+                                return "No matches";
+                            }
                             return "No matches";
                         }
-                        return "No matches";
-                    }
-                    color: providerErr ? Theme.red : Theme.muted
-                    font {
-                        family: Theme.fontFamily
-                        pixelSize: Math.round(Theme.fontSize * root.uiScale)
+                        color: providerErr ? Theme.red : Theme.muted
+                        font {
+                            family: Theme.fontFamily
+                            pixelSize: Math.round(Theme.fontSize * root.uiScale)
+                        }
                     }
                 }
             }

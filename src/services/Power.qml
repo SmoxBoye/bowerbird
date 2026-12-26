@@ -481,6 +481,14 @@ Singleton {
     onLaptopChargingChanged: {
         _checkLaptopAlerts();
         _sampleLaptopDischarge();
+        if (Config.stats.autoPowerSaverOnBattery && powerProfilesAvailable && hasLaptopBattery) {
+            if (laptopCharging || laptopFull) {
+                if (powerProfile === PowerProfile.PowerSaver)
+                    setPowerProfile(PowerProfile.Balanced);
+            } else {
+                setPowerProfile(PowerProfile.PowerSaver);
+            }
+        }
     }
     onHasLaptopBatteryChanged: {
         _checkLaptopAlerts();
@@ -626,6 +634,30 @@ Singleton {
     }
 
     readonly property string laptopLabel: hasLaptopBattery ? (laptopPercent + "%") : ""
+
+    readonly property int laptopHealthPercent: {
+        if (!hasLaptopBattery || !laptopBattery.healthSupported)
+            return -1;
+        const h = laptopBattery.healthPercentage;
+        if (isNaN(h) || h <= 0)
+            return -1;
+        return Math.round(h <= 1.0 ? h * 100 : h);
+    }
+
+    readonly property real laptopLiveWatts: {
+        if (!hasLaptopBattery)
+            return 0;
+        if (!laptopCharging && !laptopFull && laptopAvgWatts > 0.1)
+            return laptopAvgWatts;
+        const r = laptopBattery.changeRate || 0;
+        return (r > 0.05 && r < 300) ? r : 0;
+    }
+
+    readonly property string laptopWattsLabel: {
+        if (laptopLiveWatts <= 0.05)
+            return "";
+        return laptopLiveWatts.toFixed(1) + " W";
+    }
 
     function _formatDurationSeconds(sec) {
         if (!sec || sec <= 0)

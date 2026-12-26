@@ -20,6 +20,78 @@ Scope {
         },
         {
             kind: "action",
+            id: "action-wifi",
+            title: "Wi-Fi & Network",
+            subtitle: Network.wifiConnected
+                ? ("Connected to " + Network.activeWifiSsid + (Network.vpnActive ? " · VPN on" : ""))
+                : (Network.wiredConnected ? "Connected via Ethernet" : (Network.wifiEnabled ? "Manage Wi-Fi & VPN connections" : "Wi-Fi is off")),
+            glyph: "󰤨",
+            accentColor: Theme.blue,
+            destructive: false,
+            keywords: "wifi wi-fi wireless network internet ssid vpn wireguard ethernet connect"
+        },
+        {
+            kind: "action",
+            id: "action-bluetooth",
+            title: "Bluetooth",
+            subtitle: !Network.hasBluetooth
+                ? "No Bluetooth adapter"
+                : (Network.bluetoothEnabled ? Network.bluetoothShortStatus : "Bluetooth is off"),
+            glyph: "󰂯",
+            accentColor: Theme.accent,
+            destructive: false,
+            keywords: "bluetooth bt headphones headset mouse pair connect wireless"
+        },
+        {
+            kind: "action",
+            id: "action-caffeine",
+            title: ShellState.caffeineActive ? "Disable Keep Awake" : "Enable Keep Awake (Caffeine)",
+            subtitle: ShellState.caffeineActive
+                ? "Allow automatic screen dim and idle lock again"
+                : "Prevent hypridle from dimming or locking while active",
+            glyph: ShellState.caffeineActive ? "󰛊" : "󰅶",
+            accentColor: Theme.yellow,
+            destructive: false,
+            keywords: "caffeine keep awake stay awake idle inhibit prevent sleep lock screen"
+        },
+        {
+            kind: "action",
+            id: "action-power-saver",
+            title: "Power Mode: Power Saver",
+            subtitle: Power.powerProfileKey === "power-saver"
+                ? "Currently active"
+                : "Switch CPU profile to Power Saver",
+            glyph: "󰌪",
+            accentColor: Theme.green,
+            destructive: false,
+            keywords: "power mode profile saver battery eco low"
+        },
+        {
+            kind: "action",
+            id: "action-power-normal",
+            title: "Power Mode: Normal",
+            subtitle: Power.powerProfileKey === "balanced"
+                ? "Currently active"
+                : "Switch CPU profile to Normal (Balanced)",
+            glyph: "󰾅",
+            accentColor: Theme.accent,
+            destructive: false,
+            keywords: "power mode profile normal balanced default"
+        },
+        {
+            kind: "action",
+            id: "action-power-performance",
+            title: "Power Mode: Performance",
+            subtitle: Power.powerProfileKey === "performance"
+                ? "Currently active"
+                : "Switch CPU profile to Performance",
+            glyph: "󰓅",
+            accentColor: Theme.red,
+            destructive: false,
+            keywords: "power mode profile performance turbo fast max"
+        },
+        {
+            kind: "action",
             id: "action-notifications",
             title: "Sidebar & Notifications",
             subtitle: Notifications.totalCount > 0
@@ -307,6 +379,26 @@ Scope {
             closeFn();
             Qt.callLater(() => ShellState.openAudio());
             return true;
+        case "action-wifi":
+            closeFn();
+            Qt.callLater(() => ShellState.openNetwork("wifi"));
+            return true;
+        case "action-bluetooth":
+            closeFn();
+            Qt.callLater(() => ShellState.openNetwork("bluetooth"));
+            return true;
+        case "action-caffeine":
+            ShellState.toggleCaffeine();
+            return false;
+        case "action-power-saver":
+            Power.setPowerProfileByName("power-saver");
+            return false;
+        case "action-power-normal":
+            Power.setPowerProfileByName("balanced");
+            return false;
+        case "action-power-performance":
+            Power.setPowerProfileByName("performance");
+            return false;
         case "action-notifications":
             closeFn();
             Qt.callLater(() => ShellState.openNotifications());

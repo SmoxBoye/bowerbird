@@ -19,6 +19,8 @@ Singleton {
     property bool yakuSheetPoppedOut: false
     property string yakuSheetFilter: "all"
     property bool menuOpen: false
+    property bool powerPopupOpen: false
+    property bool caffeineActive: false
     property string compactingMonitor: ""
     property bool locked: false
     property bool lockSecure: false
@@ -120,10 +122,15 @@ Singleton {
         menuOpen = next;
     }
 
+    function toggleCaffeine() {
+        caffeineActive = !caffeineActive;
+    }
+
     function lock(withGrace) {
         if (locked)
             return;
         closeOverlays();
+        caffeineActive = false;
         lockWithGrace = !!withGrace;
         locked = true;
     }
@@ -159,5 +166,6 @@ Singleton {
         notificationReplyFocused = false;
         yakuSheetOpen = false;
         menuOpen = false;
+        powerPopupOpen = false;
     }
 }

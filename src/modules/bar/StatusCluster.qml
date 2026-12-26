@@ -8,9 +8,16 @@ import qs.components
 RowLayout {
     id: root
 
+    required property PanelWindow panelWindow
     property real uiScale: 1.0
 
     spacing: Math.round(Theme.spacing * uiScale)
+
+    PowerPopup {
+        id: powerPopup
+        panelWindow: root.panelWindow
+        uiScale: root.uiScale
+    }
 
     SystemClock {
         id: clock
@@ -117,11 +124,24 @@ RowLayout {
     }
 
     StatChip {
+        id: caffeineChip
+        uiScale: root.uiScale
+        visible: ShellState.caffeineActive
+        interactive: true
+        label: "󰅶"
+        value: ""
+        accentColor: Theme.yellow
+        onClicked: ShellState.toggleCaffeine()
+    }
+
+    StatChip {
         id: laptopBatteryChip
         uiScale: root.uiScale
         visible: Config.stats.showLaptopBattery && Power.hasLaptopBattery
         interactive: true
         rightClickable: true
+        highlighted: ShellState.powerPopupOpen
+        highlightColor: Theme.surface
         label: Power.laptopIcon
         value: Power.laptopLabel
         accentColor: Power.laptopLow
@@ -129,7 +149,7 @@ RowLayout {
             : ((Power.laptopCharging || Power.laptopFull)
                 ? Theme.green
                 : (Power.laptopPercent <= 35 ? Theme.yellow : Theme.blue))
-        onClicked: ShellState.toggleNotifications()
+        onClicked: powerPopup.openFor(laptopBatteryChip)
         onRightClicked: {
             if (Power.powerProfilesAvailable)
                 Power.cyclePowerProfile(1);

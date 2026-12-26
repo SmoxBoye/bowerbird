@@ -2,7 +2,9 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Hyprland
+import Quickshell.Wayland
 import qs.config
+import qs.services
 
 PanelWindow {
     id: root
@@ -26,6 +28,11 @@ PanelWindow {
 
     implicitHeight: Math.round(Theme.barHeight * uiScale)
     color: "transparent"
+
+    IdleInhibitor {
+        enabled: ShellState.caffeineActive && !ShellState.locked
+        window: root
+    }
 
     Item {
         id: barContent
@@ -136,6 +143,7 @@ PanelWindow {
             spacing: barContent.gap
 
             StatusCluster {
+                panelWindow: root
                 uiScale: root.uiScale
             }
         }

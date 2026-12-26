@@ -414,8 +414,8 @@ PanelWindow {
     Rectangle {
         id: card
         anchors.centerIn: parent
-        width: Math.round(Config.audio.overlayWidth * root.uiScale)
-        height: cardCol.implicitHeight + Math.round(28 * root.uiScale)
+        width: Math.min(parent.width - Math.round(32 * root.uiScale), Math.round(Config.audio.overlayWidth * root.uiScale))
+        height: Math.min(parent.height - Math.round(48 * root.uiScale), cardCol.implicitHeight + Math.round(28 * root.uiScale))
         color: Theme.bg
         radius: Math.round((Theme.radius + 4) * root.uiScale)
         border.width: 1
@@ -526,7 +526,7 @@ PanelWindow {
                 visible: Audio.playbackStreams.length > 0
                 Layout.fillWidth: true
                 readonly property int maxScrollHeight: Math.round(
-                    Math.min(420 * root.uiScale, root.activeScreen ? root.activeScreen.height * 0.52 : 420)
+                    Math.max(120 * root.uiScale, Math.min(420 * root.uiScale, root.activeScreen ? root.activeScreen.height - Math.round(320 * root.uiScale) : 420))
                 )
                 Layout.preferredHeight: Math.min(appsCol.implicitHeight, maxScrollHeight)
 
