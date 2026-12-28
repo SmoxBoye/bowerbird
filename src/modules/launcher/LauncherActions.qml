@@ -138,6 +138,18 @@ Scope {
         },
         {
             kind: "action",
+            id: "action-privacy-history",
+            title: "Privacy Device History",
+            subtitle: Privacy.historyCount > 0
+                ? (Privacy.historyCount + " recorded device access" + (Privacy.historyCount === 1 ? "" : "es"))
+                : "Inspect camera, mic & screen usage history",
+            glyph: "󰋚",
+            accentColor: Privacy.criticalActive ? Theme.red : Theme.accent,
+            destructive: false,
+            keywords: "privacy device history webcam camera mic microphone screen share recording log audit"
+        },
+        {
+            kind: "action",
             id: "action-dnd-toggle",
             title: Notifications.dnd ? "Disable Do Not Disturb" : "Enable Do Not Disturb",
             subtitle: Notifications.dnd
@@ -469,6 +481,10 @@ Scope {
         case "action-notifications":
             closeFn();
             Qt.callLater(() => ShellState.openNotifications());
+            return true;
+        case "action-privacy-history":
+            closeFn();
+            Qt.callLater(() => ShellState.openPrivacyHistory());
             return true;
         case "action-dnd-toggle":
             Notifications.toggleDnd();

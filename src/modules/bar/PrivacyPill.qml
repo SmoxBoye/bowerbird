@@ -7,16 +7,29 @@ import qs.components
 Pill {
     id: root
 
+    required property PanelWindow panelWindow
+
     interactive: true
     rightClickable: true
     visible: Privacy.anyActive || StreamShield.manualArmed || StreamShield.shieldedCount > 0
 
-    onClicked: ShellState.toggleNotifications()
+    onVisibleChanged: {
+        if (!visible)
+            privacyPopup.close();
+    }
+
+    onClicked: privacyPopup.toggle(root)
     onRightClicked: {
         if (Privacy.micActive)
             Privacy.toggleMicMute();
         else
-            ShellState.toggleNotifications();
+            privacyPopup.toggle(root);
+    }
+
+    PrivacyPopup {
+        id: privacyPopup
+        panelWindow: root.panelWindow
+        uiScale: root.uiScale
     }
 
     Row {

@@ -18,6 +18,7 @@ Singleton {
     property string networkTab: "wifi"
     property bool notificationsOpen: false
     property bool notificationReplyFocused: false
+    property bool privacyHistoryRequested: false
     property bool yakuSheetOpen: false
     property bool yakuSheetPoppedOut: false
     property string yakuSheetFilter: "all"
@@ -97,6 +98,12 @@ Singleton {
 
     function openNotifications() {
         closeOverlays();
+        notificationsOpen = true;
+    }
+
+    function openPrivacyHistory() {
+        closeOverlays();
+        privacyHistoryRequested = true;
         notificationsOpen = true;
     }
 
@@ -187,6 +194,7 @@ Singleton {
         networkOpen = false;
         notificationsOpen = false;
         notificationReplyFocused = false;
+        privacyHistoryRequested = false;
         yakuSheetOpen = false;
         powerPopupOpen = false;
         overlaysClosed();

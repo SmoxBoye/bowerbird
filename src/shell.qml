@@ -242,8 +242,21 @@ ShellRoot {
                 screen: Privacy.screenApps,
                 camera: Privacy.cameraApps,
                 audioCapture: Privacy.audioCaptureApps,
-                remoteDesktop: Privacy.remoteDesktopApps
+                remoteDesktop: Privacy.remoteDesktopApps,
+                historyCount: Privacy.historyCount
             });
+        }
+
+        function privacyHistory(): string {
+            return Privacy.historyJson();
+        }
+
+        function clearPrivacyHistory(): void {
+            Privacy.clearHistory();
+        }
+
+        function openPrivacyHistory(): void {
+            ShellState.openPrivacyHistory();
         }
 
         function toggleMicMute(): void {

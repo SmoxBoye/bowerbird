@@ -213,6 +213,10 @@ Singleton {
                 property bool showAudioCapture: true
                 property bool showRemoteDesktop: true
                 property int devicePollIntervalMs: 2500
+                property int cameraProbeDebounceMs: 500
+                property bool showHistory: true
+                property int maxHistory: 60
+                property bool persistHistory: true
             }
 
             property JsonObject streamShield: JsonObject {
