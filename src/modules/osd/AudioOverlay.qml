@@ -14,7 +14,7 @@ PanelWindow {
 
     // 0 = Output (sink), 1 = Microphone (source), 2..N = playback streams
     property int activeRow: 0
-    // "" = sliders focused, "sink" = output picker, "source" = mic picker, "stream" = app sink picker
+    // "" = sliders focused, "sink" = output picker, "source" = mic picker, "stream" = app sink picker, "profile" = Klang profile picker
     property string pickerKind: ""
     property int pickerStreamId: -1
     property int pickerIndex: 0
@@ -34,6 +34,8 @@ PanelWindow {
             return Audio.sources;
         if (pickerKind === "stream")
             return Audio.sinks.concat([{ __followDefault: true }]);
+        if (pickerKind === "profile")
+            return Klang.profiles;
         return [];
     }
 
@@ -167,6 +169,22 @@ PanelWindow {
             closePicker();
             return;
         }
+        if (kind === "profile") {
+            if (!Audio.klangReady || Klang.profiles.length === 0)
+                return;
+            pickerKind = "profile";
+            pickerStreamId = -1;
+            const profs = Klang.profiles;
+            let pIdx = 0;
+            for (let p = 0; p < profs.length; p++) {
+                if (profs[p] && (profs[p].active || profs[p].name === Klang.activeProfile)) {
+                    pIdx = p;
+                    break;
+                }
+            }
+            pickerIndex = pIdx;
+            return;
+        }
         activeRow = kind === "source" ? 1 : 0;
         pickerKind = kind;
         pickerStreamId = -1;
@@ -193,6 +211,9 @@ PanelWindow {
             Audio.setDefaultSink(item);
         } else if (pickerKind === "source") {
             Audio.setDefaultSource(item);
+        } else if (pickerKind === "profile") {
+            if (item.name)
+                Klang.loadProfile(item.name);
         } else if (pickerKind === "stream") {
             const st = streamById(pickerStreamId);
             if (st) {
@@ -366,7 +387,8 @@ PanelWindow {
                     event.accepted = true;
                     return;
                 }
-                if (key === Qt.Key_Tab || key === Qt.Key_Backtab || key === Qt.Key_Escape || key === Qt.Key_Q) {
+                if (key === Qt.Key_Tab || key === Qt.Key_Backtab || key === Qt.Key_Escape || key === Qt.Key_Q
+                    || (root.pickerKind === "profile" && key === Qt.Key_P)) {
                     root.closePicker();
                     event.accepted = true;
                     return;
@@ -400,6 +422,20 @@ PanelWindow {
             }
             if (key === Qt.Key_Space) {
                 root.toggleActiveMute();
+                event.accepted = true;
+                return;
+            }
+            if (key === Qt.Key_F) {
+                if (root.activeRow === 0 && Audio.sinkHasFx)
+                    Audio.toggleSinkFx();
+                else if (root.activeRow === 1 && Audio.sourceHasFx)
+                    Audio.toggleSourceFx();
+                event.accepted = true;
+                return;
+            }
+            if (key === Qt.Key_P) {
+                if (Audio.klangReady && Klang.profiles.length > 0)
+                    root.openPicker("profile", null);
                 event.accepted = true;
                 return;
             }
@@ -453,6 +489,104 @@ PanelWindow {
             }
             spacing: Math.round(10 * root.uiScale)
 
+            // Klang profile header bar (shown when klangd is connected)
+            RowLayout {
+                visible: Audio.klangReady && Klang.profiles.length > 0
+                Layout.fillWidth: true
+                spacing: Math.round(8 * root.uiScale)
+
+                Text {
+                    text: "󰓃  Klang"
+                    color: Theme.accent
+                    font {
+                        family: Theme.fontFamily
+                        pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
+                        bold: true
+                    }
+                }
+
+                Text {
+                    visible: !!(Klang.status && Klang.status.sample_rate > 0)
+                    text: Math.round((Klang.status.sample_rate || 0) / 1000) + " kHz"
+                        + ((Klang.status && Klang.status.quantum > 0) ? (" · " + Klang.status.quantum) : "")
+                    color: Theme.muted
+                    font {
+                        family: Theme.fontFamily
+                        pixelSize: Math.round(Math.max(10, Theme.fontSizeSmall - 1) * root.uiScale)
+                    }
+                }
+
+                Item { Layout.fillWidth: true }
+
+                Rectangle {
+                    id: profileBadge
+                    readonly property bool pickerOpen: root.pickerKind === "profile"
+                    readonly property int maxProfileW: Math.round(210 * root.uiScale)
+                    Layout.maximumWidth: maxProfileW
+                    implicitWidth: Math.min(maxProfileW, profileRow.implicitWidth + Math.round(18 * root.uiScale))
+                    implicitHeight: Math.round(24 * root.uiScale)
+                    radius: Math.round(6 * root.uiScale)
+                    color: pickerOpen
+                        ? Theme.surface
+                        : (profileHover.hovered ? Theme.surface : Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.55))
+                    border.width: 1
+                    border.color: pickerOpen ? Theme.accent : Theme.muted
+
+                    RowLayout {
+                        id: profileRow
+                        anchors {
+                            fill: parent
+                            leftMargin: Math.round(9 * root.uiScale)
+                            rightMargin: Math.round(8 * root.uiScale)
+                        }
+                        spacing: Math.round(6 * root.uiScale)
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: Klang.activeProfile || "default"
+                            textFormat: Text.PlainText
+                            color: profileBadge.pickerOpen ? Theme.accent : Theme.fg
+                            elide: Text.ElideRight
+                            font {
+                                family: Theme.fontFamily
+                                pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
+                                bold: profileBadge.pickerOpen
+                            }
+                        }
+
+                        Text {
+                            text: profileBadge.pickerOpen ? "▴" : "▾"
+                            color: profileBadge.pickerOpen ? Theme.accent : Theme.muted
+                            font {
+                                family: Theme.fontFamily
+                                pixelSize: Math.round(Theme.fontSizeSmall * root.uiScale)
+                                bold: true
+                            }
+                        }
+                    }
+
+                    HoverHandler {
+                        id: profileHover
+                        cursorShape: Qt.PointingHandCursor
+                    }
+
+                    TapHandler {
+                        acceptedButtons: Qt.LeftButton
+                        onTapped: root.openPicker("profile", null)
+                    }
+                }
+            }
+
+            AudioDevicePicker {
+                visible: root.pickerKind === "profile"
+                kind: "profile"
+                pickerItems: root.pickerItems
+                pickerIndex: root.pickerIndex
+                uiScale: root.uiScale
+                Layout.leftMargin: 0
+                onItemCommitted: item => root.commitPickerItem(item)
+            }
+
             // Output (Headset / Speakers)
             AudioRowBlock {
                 rowIndex: 0
@@ -468,6 +602,8 @@ PanelWindow {
                 percent: Audio.sinkPercent
                 volume: Audio.sinkVolume
                 muted: Audio.sinkMuted
+                hasFx: Audio.sinkHasFx
+                fxActive: Audio.sinkFxActive
                 liveAccent: Theme.accent
                 glyph: Audio.sinkMuted || Audio.sinkPercent === 0
                     ? "󰖁"
@@ -476,6 +612,7 @@ PanelWindow {
                 onPickerRequested: (k, st) => root.openPicker(k, st)
                 onPickerDismissed: root.closePicker()
                 onPickerItemCommitted: item => root.commitPickerItem(item)
+                onFxToggled: Audio.toggleSinkFx()
             }
 
             // Input (Microphone)
@@ -493,12 +630,15 @@ PanelWindow {
                 percent: Audio.sourcePercent
                 volume: Audio.sourceVolume
                 muted: Audio.sourceMuted
+                hasFx: Audio.sourceHasFx
+                fxActive: Audio.sourceFxActive
                 liveAccent: Theme.blue
                 glyph: Audio.sourceMuted ? "󰍭" : "󰍬"
                 onRowActivated: idx => root.activeRow = idx
                 onPickerRequested: (k, st) => root.openPicker(k, st)
                 onPickerDismissed: root.closePicker()
                 onPickerItemCommitted: item => root.commitPickerItem(item)
+                onFxToggled: Audio.toggleSourceFx()
             }
 
             // Applications divider (hidden when no active playback streams)
@@ -624,9 +764,14 @@ PanelWindow {
                 wrapMode: Text.WordWrap
                 text: root.pickerKind === "stream"
                     ? "j/k pick · Enter route app · Tab/Esc back"
-                    : (root.pickerKind !== ""
-                        ? "j/k pick · Enter switch · Tab/Esc back"
-                        : "j/k select · h/l vol (⇧±1%) · Space mute · Tab devices · Esc")
+                    : (root.pickerKind === "profile"
+                        ? "j/k pick · Enter load profile · Tab/Esc back"
+                        : (root.pickerKind !== ""
+                            ? "j/k pick · Enter switch · Tab/Esc back"
+                            : ("j/k select · h/l vol (⇧±1%) · Space mute"
+                                + ((Audio.sinkHasFx || Audio.sourceHasFx) ? " · f fx" : "")
+                                + ((Audio.klangReady && Klang.profiles.length > 0) ? " · p profile" : "")
+                                + " · Tab devices · Esc")))
                 color: Theme.muted
                 font {
                     family: Theme.fontFamily

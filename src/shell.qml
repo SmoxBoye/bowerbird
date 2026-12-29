@@ -45,6 +45,36 @@ ShellRoot {
     }
 
     GlobalShortcut {
+        name: "toggle-output"
+        description: "Toggle default audio output device (headphones / speakers)"
+        onPressed: if (!ShellState.locked) Audio.toggleOutput()
+    }
+
+    GlobalShortcut {
+        name: "toggle-mic-mute"
+        description: "Toggle default microphone mute"
+        onPressed: if (!ShellState.locked) Audio.toggleSourceMute()
+    }
+
+    GlobalShortcut {
+        name: "toggle-sink-fx"
+        description: "Toggle Klang DSP bypass on default output"
+        onPressed: if (!ShellState.locked) Audio.toggleSinkFx()
+    }
+
+    GlobalShortcut {
+        name: "toggle-source-fx"
+        description: "Toggle Klang DSP bypass on default microphone"
+        onPressed: if (!ShellState.locked) Audio.toggleSourceFx()
+    }
+
+    GlobalShortcut {
+        name: "cycle-klang-profile"
+        description: "Cycle Klang audio profile"
+        onPressed: if (!ShellState.locked) Klang.cycleProfile(1)
+    }
+
+    GlobalShortcut {
         name: "toggle-network"
         description: "Toggle Bowerbird Wi-Fi, Bluetooth & VPN overlay"
         onPressed: if (!ShellState.locked) ShellState.toggleNetwork("auto")
@@ -266,13 +296,20 @@ ShellRoot {
 
         function audioStatus(): string {
             return JSON.stringify({
+                klangReady: Audio.klangReady,
+                klangProfile: Klang.activeProfile,
+                klangProfiles: Klang.profiles.map(p => ({ name: p.name, active: !!p.active })),
                 sink: Audio.sinkName,
                 sinkPercent: Audio.sinkPercent,
                 sinkMuted: Audio.sinkMuted,
+                sinkHasFx: Audio.sinkHasFx,
+                sinkFxActive: Audio.sinkFxActive,
                 sinks: Audio.sinks.map(n => Audio.displayName(n, "")),
                 source: Audio.sourceName,
                 sourcePercent: Audio.sourcePercent,
                 sourceMuted: Audio.sourceMuted,
+                sourceHasFx: Audio.sourceHasFx,
+                sourceFxActive: Audio.sourceFxActive,
                 sources: Audio.sources.map(n => Audio.displayName(n, "")),
                 streams: Audio.playbackStreams.map(n => ({
                     id: n.id,
@@ -284,6 +321,35 @@ ShellRoot {
                     sink: Audio.streamSinkName(n)
                 }))
             });
+        }
+
+        function toggleOutput(): void {
+            if (!ShellState.locked)
+                Audio.toggleOutput();
+        }
+
+        function toggleSinkFx(): void {
+            if (!ShellState.locked)
+                Audio.toggleSinkFx();
+        }
+
+        function toggleSourceFx(): void {
+            if (!ShellState.locked)
+                Audio.toggleSourceFx();
+        }
+
+        function setKlangProfile(name: string): void {
+            if (!ShellState.locked)
+                Klang.loadProfile(name);
+        }
+
+        function cycleKlangProfile(): void {
+            if (!ShellState.locked)
+                Klang.cycleProfile(1);
+        }
+
+        function klangStatus(): string {
+            return Klang.statusJson();
         }
 
         function testBatteryAlert(device: string, tier: string): void {

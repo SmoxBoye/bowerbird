@@ -181,6 +181,13 @@ Singleton {
         }
 
         const links = Pipewire.links.values;
+        const nodes = Pipewire.nodes.values;
+        const nodesByName = {};
+        for (let k = 0; k < nodes.length; k++) {
+            const nd = nodes[k];
+            if (nd && nd.name)
+                nodesByName[nd.name] = nd;
+        }
         const seenMicSources = {};
 
         for (let i = 0; i < links.length; i++) {
@@ -218,7 +225,14 @@ Singleton {
                     if (!seenMicSources[src.id]) {
                         seenMicSources[src.id] = true;
                         micSourcesCount++;
-                        if (src.audio && src.audio.muted)
+                        let isMuted = !!(src.audio && src.audio.muted);
+                        if (!isMuted && PwUtils.isKlangDeviceFxInsert(src)) {
+                            const hwName = PwUtils.klangDeviceFxTargetName(src);
+                            const hwNode = hwName ? nodesByName[hwName] : null;
+                            if (hwNode && hwNode.audio && hwNode.audio.muted)
+                                isMuted = true;
+                        }
+                        if (isMuted)
                             micSourcesMuted++;
                     }
                 }
@@ -237,7 +251,6 @@ Singleton {
         }
 
         // Also detect active xdg-desktop-portal-hyprland screencast nodes even before/without linkGroup
-        const nodes = Pipewire.nodes.values;
         for (let j = 0; j < nodes.length; j++) {
             const n = nodes[j];
             if (!n || !n.ready)
@@ -254,7 +267,7 @@ Singleton {
             }
         }
 
-        const defaultMuted = !!(Pipewire.defaultAudioSource && Pipewire.defaultAudioSource.audio && Pipewire.defaultAudioSource.audio.muted);
+        const defaultMuted = Audio.sourceMuted;
         const allMuted = micSourcesCount > 0 ? (micSourcesMuted === micSourcesCount) : defaultMuted;
 
         return {
@@ -304,12 +317,7 @@ Singleton {
     onAudioCaptureAppsChanged: historySyncTimer.restart()
 
     function toggleMicMute() {
-        const src = Pipewire.defaultAudioSource;
-        if (src && src.ready && src.audio) {
-            src.audio.muted = !src.audio.muted;
-            return;
-        }
-        Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"]);
+        Audio.toggleSourceMute();
     }
 
     function _maxHistory() {

@@ -4,6 +4,7 @@ singleton Power 1.0 Power.qml
 singleton Workspaces 1.0 Workspaces.qml
 singleton Bedtime 1.0 Bedtime.qml
 singleton Privacy 1.0 Privacy.qml
+singleton Klang 1.0 Klang.qml
 singleton Audio 1.0 Audio.qml
 singleton KeyboardLayout 1.0 KeyboardLayout.qml
 singleton LauncherHistory 1.0 LauncherHistory.qml
