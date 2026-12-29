@@ -326,10 +326,23 @@ Singleton {
         return resolved;
     }
 
+    function isHiddenByConfig(node, patterns) {
+        if (!node || !patterns || patterns.length === 0)
+            return false;
+        const label = displayName(node, "");
+        for (let i = 0; i < patterns.length; i++) {
+            const pat = patterns[i];
+            if (_matchesPattern(node.name, pat) || _matchesPattern(label, pat))
+                return true;
+        }
+        return false;
+    }
+
     readonly property var sinks: {
         if (!Pipewire.ready)
             return [];
         const nodes = Pipewire.nodes.values;
+        const hidden = Config.audio.hiddenSinks || [];
         const out = [];
         for (let i = 0; i < nodes.length; i++) {
             const n = nodes[i];
@@ -341,6 +354,8 @@ Singleton {
                 continue;
             if (isHiddenDeviceNode(n))
                 continue;
+            if (isHiddenByConfig(n, hidden) && (!sink || n.id !== sink.id))
+                continue;
             out.push(n);
         }
         out.sort((a, b) => displayName(a, "").localeCompare(displayName(b, "")));
@@ -351,6 +366,7 @@ Singleton {
         if (!Pipewire.ready)
             return [];
         const nodes = Pipewire.nodes.values;
+        const hidden = Config.audio.hiddenSources || [];
         const out = [];
         for (let i = 0; i < nodes.length; i++) {
             const n = nodes[i];
@@ -361,6 +377,8 @@ Singleton {
             if (mc !== "Audio/Source" && mc !== "Audio/Source/Virtual" && n.type !== PwNodeType.AudioSource)
                 continue;
             if (isHiddenDeviceNode(n))
+                continue;
+            if (isHiddenByConfig(n, hidden) && (!source || n.id !== source.id))
                 continue;
             out.push(n);
         }
@@ -606,13 +624,15 @@ Singleton {
     function moveStreamToSink(streamNode, sinkNode) {
         if (!streamNode || !sinkNode)
             return;
-        if (Klang.ready) {
-            Klang.assignApp(streamNode.id, sinkNode.id);
-            return;
-        }
         const streamId = String(streamNode.id);
         if (!/^\d+$/.test(streamId))
             return;
+        if (Klang.ready) {
+            // Clear any legacy target.node override that could shadow target.object in WirePlumber
+            Quickshell.execDetached(["pw-metadata", "-n", "default", "-d", streamId, "target.node"]);
+            Klang.assignApp(streamNode.id, sinkNode.id);
+            return;
+        }
         const effectiveSink = routingTargetNode(sinkNode, false);
         const props = effectiveSink.properties || {};
         const target = props["object.serial"]
@@ -641,6 +661,12 @@ Singleton {
             "_",
             streamId
         ]);
+        if (Klang.ready) {
+            const defId = sink ? sink.id : -1;
+            const cur = streamSink(streamNode);
+            if (cur && defId >= 0 && cur.id !== defId)
+                Klang.scheduleUnlinkStream(streamNode.id, defId, 120);
+        }
     }
 
     function setDefaultSink(node) {

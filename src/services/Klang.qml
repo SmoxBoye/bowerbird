@@ -28,6 +28,7 @@ Singleton {
     property int defaultSinkId: -1
     property int defaultSourceId: -1
     property var nodes: []
+    property var links: []
     property var virtualNodes: []
     property var apps: []
     property var profiles: []
@@ -93,6 +94,7 @@ Singleton {
     // Remembers active slot_ids before bypassing a node's DSP chain so re-enabling
     // does not accidentally un-bypass slots the user intentionally kept disabled.
     property var _savedActiveSlots: ({})
+    property var _pendingUnlinks: []
 
     function dbToVolume(gainDb) {
         if (gainDb === undefined || gainDb === null || isNaN(gainDb) || gainDb <= -119.5)
@@ -268,6 +270,7 @@ Singleton {
         defaultSinkId = (snap.default_sink !== undefined && snap.default_sink !== null) ? Number(snap.default_sink) : -1;
         defaultSourceId = (snap.default_source !== undefined && snap.default_source !== null) ? Number(snap.default_source) : -1;
         nodes = Array.isArray(snap.nodes) ? snap.nodes : [];
+        links = Array.isArray(snap.links) ? snap.links : [];
         virtualNodes = Array.isArray(snap.virtual_nodes) ? snap.virtual_nodes : [];
         apps = Array.isArray(snap.apps) ? snap.apps : [];
         profiles = Array.isArray(snap.profiles) ? snap.profiles : [];
@@ -398,23 +401,88 @@ Singleton {
         return true;
     }
 
+    function _outgoingTargetsForNode(nodeId) {
+        const targets = [];
+        const seen = {};
+        const app = appsByNodeId[nodeId];
+        if (app && app.target_node_id !== undefined && app.target_node_id !== null) {
+            const tid = Number(app.target_node_id);
+            seen[tid] = true;
+            targets.push(tid);
+        }
+        for (let i = 0; i < links.length; i++) {
+            const l = links[i];
+            if (!l || Number(l.output_node) !== Number(nodeId))
+                continue;
+            const inId = Number(l.input_node);
+            if (!seen[inId]) {
+                seen[inId] = true;
+                targets.push(inId);
+            }
+        }
+        return targets;
+    }
+
+    function unlinkStream(appNodeId, keepTargetNodeId) {
+        if (!ready || appNodeId === undefined || appNodeId === null || appNodeId < 0)
+            return false;
+        const targets = _outgoingTargetsForNode(appNodeId);
+        let unlinked = false;
+        for (let i = 0; i < targets.length; i++) {
+            const tid = targets[i];
+            if (keepTargetNodeId !== undefined && keepTargetNodeId !== null && tid === Number(keepTargetNodeId))
+                continue;
+            callRpc("graph.unlink", {
+                output_node: Number(appNodeId),
+                input_node: tid
+            }, () => snapshotDebounceTimer.restart());
+            unlinked = true;
+        }
+        return unlinked;
+    }
+
+    function scheduleUnlinkStream(appNodeId, keepTargetNodeId, delayMs) {
+        if (!ready || appNodeId === undefined || appNodeId === null || appNodeId < 0)
+            return false;
+        const list = _pendingUnlinks.slice();
+        list.push({
+            appNodeId: Number(appNodeId),
+            keepTargetNodeId: (keepTargetNodeId !== undefined && keepTargetNodeId !== null) ? Number(keepTargetNodeId) : -1
+        });
+        _pendingUnlinks = list;
+        deferredUnlinkTimer.interval = delayMs || 120;
+        deferredUnlinkTimer.restart();
+        return true;
+    }
+
     function assignApp(appNodeId, targetNodeOrVirtualId) {
         if (!ready || appNodeId === undefined || appNodeId === null || appNodeId < 0)
             return false;
         let target = "";
+        let targetNodeId = -1;
         if (typeof targetNodeOrVirtualId === "number") {
-            const v = virtualForNode(targetNodeOrVirtualId);
-            target = (v && v.id) ? v.id : String(targetNodeOrVirtualId);
+            targetNodeId = Number(targetNodeOrVirtualId);
+            const v = virtualForNode(targetNodeId);
+            target = (v && v.id) ? v.id : String(targetNodeId);
         } else {
             target = String(targetNodeOrVirtualId || "").trim();
+            const vById = virtualById[target];
+            if (vById && vById.node_id !== undefined && vById.node_id !== null)
+                targetNodeId = Number(vById.node_id);
         }
         if (!target)
             return false;
+
         callRpc("route.assign_app", {
             app_node_id: Number(appNodeId),
             target: target,
             remember: false
-        }, () => snapshotDebounceTimer.restart());
+        }, () => {
+            // Defer unlink slightly so any legacy target.node cleanup and target.object
+            // metadata update settle in PipeWire before WirePlumber re-links the stream.
+            scheduleUnlinkStream(appNodeId, targetNodeId, 80);
+            snapshotDebounceTimer.restart();
+        });
         return true;
     }
 
@@ -566,6 +634,20 @@ Singleton {
         interval: 40
         repeat: false
         onTriggered: root.refreshSnapshot()
+    }
+
+    Timer {
+        id: deferredUnlinkTimer
+        interval: 80
+        repeat: false
+        onTriggered: {
+            const items = root._pendingUnlinks.slice();
+            root._pendingUnlinks = [];
+            for (let i = 0; i < items.length; i++) {
+                const it = items[i];
+                root.unlinkStream(it.appNodeId, it.keepTargetNodeId >= 0 ? it.keepTargetNodeId : null);
+            }
+        }
     }
 
     // Sweep stale pending RPC entries in case of unusual socket stalls

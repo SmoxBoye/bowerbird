@@ -241,6 +241,8 @@ Singleton {
                 property int fineStepPercent: 1
                 property int maxHoldStepPercent: 10
                 property list<string> toggleSinks: []
+                property list<string> hiddenSinks: []
+                property list<string> hiddenSources: []
             }
 
             property JsonObject kiwi: JsonObject {
